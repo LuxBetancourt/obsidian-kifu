@@ -80,6 +80,8 @@ While a board is unlocked the whole board is shown, with the part that will be h
 
 These are SGF's own markup (`TR` `SQ` `CR` `MA`, `LB`, `AR` `LN`, `SL` `DD`, `TB` `TW`), so other Go programs read them too, though not every program draws them all.
 
+**One board's own look.** The **sliders** button under the lock (while a board is unlocked), or **Kifu** in the editor's right-click menu on a board (locked or not), lists what one board can have apart from the settings: coordinates, size, colors, alignment, the ring on the last move, comments under the board, how highlighted points and arrows look. Each shows the value in force; a choice writes the option line into the block (`coords: on`, `scale: 150%`…), and **As in the settings** takes the line out again. Each choice is one undo step. (An SGF file in a tab of its own has no block to write in, so it has no such button.)
+
 Two things worth knowing:
 
 - If you have been playing on a locked board and then unlock it, you are asked what to do with the moves you played: **Save** them (the line on the board becomes part of the tree; undo takes it out again), or **Discard** them and edit the board as it was. **Always discard** does that from now on without asking (the *Moves played on a locked board* setting asks again). Close the prompt to leave the board locked.

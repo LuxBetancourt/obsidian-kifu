@@ -99,6 +99,8 @@ const ICONS: Record<string, string> = {
 	territory: 'M8 3.5v17|M16 3.5v17|M3.5 8h17|M3.5 16h17|BM5.5 5.5h5v5h-5z|WM13.5 13.5h5v5h-5z',
 	// (a graduation cap: a problem is something to study. A ? in a circle read as help.)
 	problem: 'M2.5 9.5L12 5l9.5 4.5L12 14z|M6.5 11.6v4.4c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-4.4|M21.5 9.5v5',
+	// (three sliders: a board's own look)
+	options: 'M4 7h9.5|M17.5 7H20|M15.5 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z|M4 12h2.5|M10.5 12H20|M8.5 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z|M4 17h7.5|M15.5 17H20|M13.5 15a2 2 0 1 0 0 4a2 2 0 1 0 0-4z',
 	shuffle: 'M3.5 7h3.2c4.6 0 5.6 10 10.2 10h3.6|M3.5 17h3.2c1.7 0 2.9-1.4 3.9-3.2|M13.2 10.2C14.2 8.4 15.4 7 17.1 7h3.4|M18 4.5L20.5 7L18 9.5|M18 14.5L20.5 17L18 19.5',
 	flag: 'M6.5 20.5v-17|M6.5 4.5h11l-2.5 4l2.5 4h-11',
 	figure: 'M9.75 4.5l-2 15|M16.25 4.5l-2 15|M4.75 9.25h15|M4.25 14.75h15',

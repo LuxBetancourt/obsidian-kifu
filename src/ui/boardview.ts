@@ -1,6 +1,6 @@
 /** One rendered board block: the drawing, the lock, the caption and (while editing) the tools. */
 
-import { Component, MarkdownPostProcessorContext, MarkdownRenderChild } from 'obsidian';
+import { Component, MarkdownPostProcessorContext, MarkdownRenderChild, Menu } from 'obsidian';
 import type KifuPlugin from '../main';
 import { BASE_CELL } from '../config';
 import { Rect, parseBool, parseScale } from '../options';
@@ -8,6 +8,7 @@ import type { Area, Line, Model, Session, SessionView, Shape, Tool } from '../se
 import { isArea, isLine, isShape } from '../session';
 import { BLACK, WHITE, getMove } from '../sgf';
 import { ARROW_STYLES, BoardSvg, HIGHLIGHTS, MarkGhost, fitCell } from './boardsvg';
+import { addLookItems } from './lookmenu';
 import { clear, el, icon, iconButton, renderComment, setIcon, textButton } from './dom';
 import { fromShown, orientModel, shownColor } from '../orient';
 import { keyBindings, keyLabel, keyName } from '../keys';
@@ -119,6 +120,7 @@ interface Ctl {
 	reset: HTMLButtonElement;
 	problem: HTMLButtonElement;
 	random: HTMLButtonElement;
+	options: HTMLButtonElement;
 }
 
 /** Is this a touch screen, with nothing to hover? (Asked once: the screen does not change.) */
@@ -497,7 +499,20 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			if (s) s.setRandomize(!s.randomized);
 		});
 		random.hidden = true;
-		return (this.#ctl = { el: ctl, lock, back, forward, solution, play, reset, problem, random });
+		// (and the look of this board apart from the settings: coordinates, size, colors…)
+		const options = iconButton(ctl, 'options', "This board's own look: coordinates, size, colors…", () => this.#lookMenu(options));
+		options.hidden = true;
+		return (this.#ctl = { el: ctl, lock, back, forward, solution, play, reset, problem, random, options });
+	}
+
+	/** The menu of this board's own look, under its button. */
+	#lookMenu(b: HTMLElement): void {
+		const s = this.session;
+		if (!s) return;
+		const menu = new Menu();
+		addLookItems(menu, s, this.#plugin.settings, 'look');
+		const r = b.getBoundingClientRect();
+		menu.showAtPosition({ x: r.left, y: r.bottom }, b.ownerDocument);
 	}
 
 	/** On a touch screen, where the buttons are always faintly shown: make them as soon as one is due. */
@@ -542,6 +557,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		c.problem.classList.toggle('is-active', s.problem);
 		c.problem.setAttribute('aria-pressed', String(s.problem));
 		c.random.hidden = !editing || s.fileView;
+		c.options.hidden = !editing || s.fileView;
 		c.random.classList.toggle('is-active', s.randomized);
 		c.random.setAttribute('aria-pressed', String(s.randomized));
 	}

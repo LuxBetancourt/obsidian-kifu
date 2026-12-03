@@ -2027,6 +2027,15 @@ export class Session {
 		return (this.orientRoll ??= rollOrient(this.w, this.h));
 	}
 
+	/**
+	 * A look of this board's own: an option line such as "coords: off" (see LOOKS in
+	 * ui/lookmenu.ts), or null to take the line out and look as the settings say. One undo step.
+	 */
+	setLook(key: string, value: string | null): void {
+		if ((this.opts[key] ?? null) === value) return;
+		this.setHeader(key, value);
+	}
+
 	/** Show the locked board turned, mirrored and recoloured at random, or as recorded. */
 	setRandomize(on: boolean): void {
 		if (on === this.randomized) return;

@@ -704,6 +704,96 @@ await scenario('the problem switch: in the menu for the block under the cursor o
 	assert.deepEqual(await notices(page), []);
 });
 
+/* A board's own look, apart from the settings: from the button under the lock while it is unlocked,
+   or the right-click menu. A choice writes the option line; "As in the settings" takes it out. */
+await scenario("a board's own look: from the button under the lock or the right-click menu, written as option lines", {
+	files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9];B[cc];W[dd])\n```\n\nend', 'g.sgf': '(;GM[1]SZ[9];B[ee])' }, live: ['N.md'], autosave: 150,
+}, async (page) => {
+	// the look items of a menu: each option's title, and the values in its submenu (✓: the one in force)
+	const looks = (m) => m.items.filter((i) => i.section === 'kifu-look' || i.section === 'look').map((i) => [i.title, i.submenu.items.map((s) => s.title + (s.checked ? ' ✓' : ''))]);
+	const rightClick = async () => {
+		const p = await pointXY(page, 0, 'ee');
+		await page.mouse.click(p.x, p.y, { button: 'right' });
+		return page.evaluate(() => {
+			const h = window.harness;
+			const m = new window.__obsidian.Menu();
+			h.app.workspace.trigger('editor-menu', m, h.views[0].editor, h.views[0]);
+			window.__menu = m.items[0].submenu;
+			return window.__menu.items.map((i) => ({ title: i.title, section: i.section, submenu: i.submenu && { items: i.submenu.items.map((s) => ({ title: s.title, checked: s.checked })) } }));
+		});
+	};
+	// a value picked from an option's submenu, in the menu shown last
+	const pick = (name, value) => page.evaluate(([name, value]) => {
+		const item = window.__menu.items.find((i) => i.title.startsWith(name + ':'));
+		item.submenu.items.find((s) => s.title === value).click(new MouseEvent('click'));
+	}, [name, value]);
+	const coords = () => page.evaluate(() => document.querySelectorAll('.cm-content .kifu-svg .kifu-coord').length);
+
+	// a right-click on the locked board: every option, as in the settings
+	const items = await rightClick();
+	assert.deepEqual(looks({ items }), [
+		['Coordinates: as in the settings', ['As in the settings (Off) ✓', 'On', 'Off']],
+		['Size: as in the settings', ['As in the settings (100%) ✓', '50%', '75%', '100%', '125%', '150%', '200%', 'As wide as the note']],
+		['Colors: as in the settings', ['As in the settings (White paper) ✓', 'White paper', 'Follow the theme']],
+		['Alignment: as in the settings', ['As in the settings (Center) ✓', 'Left', 'Center', 'Right']],
+		['Ring on the last move: as in the settings', ['As in the settings (On) ✓', 'On', 'Off']],
+		['Comments under the board: as in the settings', ['As in the settings (On) ✓', 'On', 'Off']],
+		['Highlighted points: as in the settings', ['As in the settings (Light grey) ✓', 'Light grey', 'Diagonal stripes', 'Diagonal stripes with a border', 'Animated stripes', 'Animated stripes with a border', 'Small square']],
+		['Arrows: as in the settings', ['As in the settings (Filled head) ✓', 'Filled head', 'Open head', 'Double line']],
+	]);
+	assert.equal(await coords(), 0);
+	await pick('Coordinates', 'On');
+	await sleep(700);
+	assert.equal(await doc(page), 'intro\n\n```kifu\ncoords: on\n(;SZ[9];B[cc];W[dd])\n```\n\nend');
+	assert.ok((await coords()) > 0);
+	assert.deepEqual(await isEditing(page), [false]); // (still locked)
+	assert.deepEqual(looks({ items: await rightClick() })[0], ['Coordinates: On', ['As in the settings (Off)', 'On ✓', 'Off']]);
+
+	// unlocked: the button under the lock opens the same menu there
+	const options = page.locator('.cm-content .kifu-ctl .kifu-btn[aria-label^="This board\'s own look"]');
+	await toggleLock(page);
+	assert.equal(await options.isVisible(), true);
+	const width = () => page.evaluate(() => document.querySelector('.cm-content .kifu-svg').getBoundingClientRect().width);
+	const before = await width();
+	await options.click();
+	const shown = await page.evaluate(() => {
+		const m = window.__obsidian.Menu.last;
+		window.__menu = m;
+		return { at: !!m.shownAt, items: m.items.map((i) => ({ title: i.title, section: i.section, submenu: i.submenu && { items: i.submenu.items.map((s) => ({ title: s.title, checked: s.checked })) } })) };
+	});
+	assert.equal(shown.at, true);
+	assert.deepEqual(looks(shown).map(([t]) => t), ['Coordinates: On', 'Size: as in the settings', 'Colors: as in the settings', 'Alignment: as in the settings', 'Ring on the last move: as in the settings', 'Comments under the board: as in the settings', 'Highlighted points: as in the settings', 'Arrows: as in the settings']);
+	await pick('Size', '150%');
+	await sleep(700);
+	assert.equal(await doc(page), 'intro\n\n```kifu\ncoords: on\nscale: 150%\n(;SZ[9];B[cc];W[dd])\n```\n\nend');
+	assert.ok((await width()) > before * 1.3, `${before} → ${await width()}`);
+	// one undo step each
+	await tool(page, 'Undo').click();
+	await sleep(700);
+	assert.equal(await doc(page), 'intro\n\n```kifu\ncoords: on\n(;SZ[9];B[cc];W[dd])\n```\n\nend');
+	// "As in the settings": the line goes
+	await options.click();
+	await page.evaluate(() => { window.__menu = window.__obsidian.Menu.last; });
+	await pick('Coordinates', 'As in the settings (Off)');
+	await sleep(700);
+	assert.equal(await doc(page), 'intro\n\n```kifu\n(;SZ[9];B[cc];W[dd])\n```\n\nend');
+	assert.equal(await coords(), 0);
+	await toggleLock(page);
+	await sleep(300);
+	assert.equal(await options.isVisible(), false);
+
+	// an SGF file's own tab has no block to write a line in: no button there
+	await page.evaluate(() => window.harness.app.workspace._openFile('g.sgf'));
+	await sleep(300);
+	const tab = page.locator('.kifu-sgf-view .kifu');
+	await tab.hover();
+	await tab.locator('.kifu-ctl .kifu-btn[aria-label^="Unlock"]').click();
+	await sleep(100);
+	assert.equal(await tab.locator('.kifu.is-editing, .kifu-ctl .kifu-btn[aria-label^="Lock"]').count() > 0, true);
+	assert.equal(await tab.locator('.kifu-ctl .kifu-btn[aria-label^="This board\'s own look"]').isVisible(), false);
+	assert.deepEqual(await notices(page), []);
+});
+
 await scenario("Obsidian's edit button stays clear of the lock, even beside a board as wide as the note", { files: { 'W.md': 'top\n\n```kifu\nscale: 125%\nview: full\n(;SZ[19]AB[pd])\n```\n\nend' }, live: ['W.md'] }, async (page) => {
 	const box = await page.locator('.kifu-svg').boundingBox();
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

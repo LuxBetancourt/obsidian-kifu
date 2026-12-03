@@ -41,6 +41,7 @@ import { registerSgfEmbeds } from './sgfembed';
 import { BoardView } from './ui/boardview';
 import { TREE_ICON } from './ui/dom';
 import { TreePanel } from './ui/panel';
+import { addLookItems } from './ui/lookmenu';
 import { PanelPlace } from './panelplace';
 
 /**
@@ -726,6 +727,11 @@ export default class KifuPlugin extends Plugin implements Host {
 	 * a problem.
 	 */
 	#editorMenu(menu: Menu, editor: Editor, from: string): void {
+		// A board that was just right-clicked: the menu is about it.
+		const pressed = this.#menuBoard;
+		this.#menuBoard = null;
+		const p = pressed?.session;
+		const board = p && Date.now() - (pressed?.at ?? 0) < 1000 && p.notePath === from && !p.gone && p.ready ? p : null;
 		type Entry = { title: string; flat: string; run: () => void; checked?: boolean; disabled?: boolean };
 		const entries: Entry[] = [
 			...MENU_SIZES.map((n) => ({
@@ -740,7 +746,9 @@ export default class KifuPlugin extends Plugin implements Host {
 			{ title: 'Import from Josekipedia…', flat: 'Import a joseki from Josekipedia…', run: () => this.#promptJoseki(editor) },
 			{ title: "Import from Sensei's Library…", flat: "Import a diagram from Sensei's Library…", run: () => this.#promptSenseis(editor) },
 		];
-		const problem = this.#problemEntry(editor, from);
+		const problem = this.#problemEntry(editor, from, board);
+		// (and that board's own look: coordinates, size, colors…)
+		const looks = board && !board.cantEdit && !board.fileView ? board : null;
 		if (problem) entries.push({ title: 'Problem board', flat: 'Kifu problem board', ...problem });
 		const fill = (i: MenuItem, e: Entry, title: string): void => {
 			i.setTitle(title).onClick(e.run);
@@ -754,21 +762,21 @@ export default class KifuPlugin extends Plugin implements Host {
 			if (sub) {
 				item.setTitle('Kifu').setIcon('kifu-tree').setSection('insert');
 				for (const e of entries) sub.addItem((i) => fill(i, e, e.title));
+				if (looks) addLookItems(sub, looks, this.settings, 'kifu-look');
 				return;
 			}
 			const [first, ...others] = entries;
 			fill(item.setIcon('kifu-tree').setSection('insert'), first, first.flat);
 			for (const e of others) menu.addItem((i) => fill(i.setIcon('kifu-tree').setSection('insert'), e, e.flat));
+			if (looks) addLookItems(menu, looks, this.settings, 'kifu-look');
 		});
 	}
 
 	/** The "Problem board" switch for the menu, or null when the menu is about no board. */
-	#problemEntry(editor: Editor, from: string): { run: () => void; checked: boolean; disabled: boolean } | null {
+	#problemEntry(editor: Editor, from: string, board: Session | null): { run: () => void; checked: boolean; disabled: boolean } | null {
 		// A board that was just right-clicked: through its session, like its own button.
-		const pressed = this.#menuBoard;
-		this.#menuBoard = null;
-		if (pressed && Date.now() - pressed.at < 1000 && pressed.session.notePath === from && !pressed.session.gone && pressed.session.ready) {
-			const s = pressed.session;
+		if (board) {
+			const s = board;
 			return {
 				checked: s.problem,
 				disabled: !!s.cantEdit,
