@@ -307,7 +307,7 @@ The board asks Josekipedia for the position one move at a time, as its own pages
 
 ## The move tree panel
 
-The panel lives in the right sidebar (command **Kifu: Show move tree**; on a computer it also comes forward when you unlock a board). It follows the board you last used and shows
+The panel lives in the right sidebar, or the left one, or in a pane of its own beside the note: the **Where the move tree opens** setting (command **Kifu: Show move tree**). On a computer it also comes forward when you unlock a board, and when you lock the board again, or close its note, what was there before comes back: the sidebar closed again if it was closed, the tab that was on show shown again, the pane beside the note closed. (If you changed the sidebar yourself in the meantime, it is left as you made it; and while another board is still unlocked, nothing changes yet.) It follows the board you last used and shows
 
 - the tree, moves running downwards and variations branching to the right, each variation numbered from 1 as on the board — click any move to go there, or right-click it for a menu: go there; mark its line ✓ or ✗, move its variation up, open the board there (⚑), edit its comment, or delete it and what follows (these are greyed out while the board is locked); dashed stones are ones you played on a locked board and are not saved;
 - ✓ / ✗ on lines that carry a verdict, a dot on moves that have a comment, and a small ⚑ over the position a `move:` line opens the board at;
@@ -382,7 +382,7 @@ Option lines come first in the block, one per line, before any SGF.
 
 ## Settings
 
-**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether the last move gets a ring, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, whether unlocking brings the panel forward, whether to ask about moves played on a locked board, and the keys of the tools. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
+**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether the last move gets a ring, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, where the panel opens and whether unlocking brings it forward, whether to ask about moves played on a locked board, and the keys of the tools. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
 
 **What's new:** once after each update, a window shows the new features, each with a short animation (loaded from the plugin's page on GitHub when the window opens). A fresh install shows nothing. Turn it off under **Settings → Kifu → Updates**, or with the link at the bottom of the window.
 

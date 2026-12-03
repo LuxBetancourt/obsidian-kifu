@@ -429,14 +429,80 @@
 		unload() { this.renderer.unload(); super.unload(); }
 	}
 
+	/*
+	 * The layout, as far as the plugin reaches into it: the main area is a split of tab groups
+	 * side by side, each sidebar a dock holding one tab group. A tab group shows one of its
+	 * leaves (as Obsidian's: a tab added at the end is not shown until chosen; when the one on
+	 * show goes, the one after it, or else before it, is). (Not in Obsidian's typings: a tab
+	 * group's children, currentTab, selectTab; an item's dimension, setDimension.)
+	 */
+	class WorkspaceTabs {
+		constructor(parent) { this.parent = parent; this.children = []; this.currentTab = 0; this.dimension = null; }
+		_show() { this.children.forEach((l, i) => { l.containerEl.style.display = i === this.currentTab ? '' : 'none'; }); }
+		insertChild(i, leaf) {
+			if (i < 0 || i >= this.children.length) i = this.children.length;
+			this.children.splice(i, 0, leaf);
+			leaf.parent = this;
+			this._show();
+		}
+		removeChild(leaf) {
+			const i = this.children.indexOf(leaf);
+			if (i < 0) return;
+			const shown = this.children[this.currentTab];
+			this.children.splice(i, 1);
+			leaf.parent = null;
+			this.currentTab = i === this.currentTab ? Math.max(0, Math.min(i, this.children.length - 1)) : this.children.indexOf(shown);
+			this._show();
+			// (an empty group in the main area goes; a sidebar keeps its own)
+			if (!this.children.length && this.parent instanceof WorkspaceRoot) this.parent.children.splice(this.parent.children.indexOf(this), 1);
+		}
+		selectTab(leaf) {
+			const i = this.children.indexOf(leaf);
+			if (i < 0) return;
+			this.currentTab = i;
+			this._show();
+		}
+		/** Its share of the split's room (flex-grow, as Obsidian's). */
+		setDimension(d) {
+			this.dimension = d > 0 && d < 100 ? d : null;
+			for (const l of this.children) l.containerEl.style.flexGrow = this.dimension ? String(this.dimension) : '';
+		}
+		getRoot() { let p = this; while (p.parent) p = p.parent; return p; }
+	}
+	class WorkspaceRoot {
+		constructor() { this.parent = null; this.children = []; }
+		getRoot() { return this; }
+	}
+	class WorkspaceSidedock {
+		constructor(el) { this.containerEl = el; this.parent = null; this.children = [new WorkspaceTabs(this)]; }
+		get collapsed() { return this.containerEl.classList.contains('is-collapsed'); }
+		collapse() { this.containerEl.classList.add('is-collapsed'); }
+		expand() { this.containerEl.classList.remove('is-collapsed'); }
+		toggle() { this.containerEl.classList.toggle('is-collapsed'); }
+		getRoot() { return this; }
+	}
+
 	class WorkspaceLeaf {
-		constructor(app, parent) {
+		/** A leaf in `parent`, the element of the main area or of a sidebar; `after`: in the main area, split off that leaf. */
+		constructor(app, parent, after = null) {
 			this.app = app;
 			this.containerEl = parent.ownerDocument.createElement('div');
 			this.containerEl.className = 'workspace-leaf';
-			parent.appendChild(this.containerEl);
+			parent.insertBefore(this.containerEl, after ? after.containerEl.nextSibling : null);
 			this.view = null;
+			this.parent = null;
+			const ws = app.workspace;
+			const dock = parent === app._dom.right ? ws.rightSplit : parent === app._dom.left ? ws.leftSplit : null;
+			if (dock) {
+				dock.children[0].insertChild(-1, this);
+			} else {
+				const tabs = new WorkspaceTabs(ws.rootSplit);
+				const at = after ? ws.rootSplit.children.indexOf(after.parent) + 1 : ws.rootSplit.children.length;
+				ws.rootSplit.children.splice(at, 0, tabs);
+				tabs.insertChild(0, this);
+			}
 		}
+		getRoot() { return this.parent ? this.parent.getRoot() : this; }
 		get isDeferred() { return false; }
 		async loadIfDeferred() {}
 		async setViewState(state) {
@@ -462,11 +528,23 @@
 			}
 			(this.app._opened ??= []).push([file.path, true]);
 		}
-		detach() { this.view?.unload(); this.containerEl.remove(); const l = this.app.workspace._leaves; l.splice(l.indexOf(this), 1); }
+		detach() {
+			this.view?.unload();
+			this.containerEl.remove();
+			this.parent?.removeChild(this);
+			const l = this.app.workspace._leaves;
+			l.splice(l.indexOf(this), 1);
+			if (this.app.workspace.activeLeaf === this) this.app.workspace.activeLeaf = null;
+		}
 	}
 
 	class Workspace extends Events {
-		constructor(app) { super(); this.app = app; this._leaves = []; this.layoutReady = true; this.activeEditor = null; this.revealed = []; }
+		constructor(app) {
+			super(); this.app = app; this._leaves = []; this.layoutReady = true; this.activeEditor = null; this.revealed = [];
+			this.rootSplit = new WorkspaceRoot();
+			this.rightSplit = new WorkspaceSidedock(app._dom.right);
+			this.leftSplit = new WorkspaceSidedock(app._dom.left);
+		}
 		onLayoutReady(cb) { cb(); }
 		/** (Obsidian saves the layout, each view's state in it, a moment later; here it is counted) */
 		requestSaveLayout() { this._layoutSaves = (this._layoutSaves ?? 0) + 1; }
@@ -479,20 +557,44 @@
 			const l = this._leaves.find((x) => x.view instanceof cls); return l ? l.view : null;
 		}
 		_markdownViews(path) { return this._leaves.map((l) => l.view).filter((v) => v instanceof MarkdownView && v.file.path === path); }
+		/** (as Obsidian's: a leaf of the type anywhere, else a new one in that sidebar) */
 		async ensureSideLeaf(type, side, opts = {}) {
+			const { active, reveal = true, state } = opts;
 			let leaf = this.getLeavesOfType(type)[0];
-			if (!leaf) {
-				leaf = new WorkspaceLeaf(this.app, this.app._dom[side]);
-				this._leaves.push(leaf);
-				await leaf.setViewState({ type });
-			}
-			if (opts.reveal !== false) await this.revealLeaf(leaf);
+			if (!leaf) leaf = side === 'left' ? this.getLeftLeaf() : this.getRightLeaf();
+			if (state || leaf.view?.getViewType() !== type) await leaf.setViewState({ type, state });
+			if (reveal) await this.revealLeaf(leaf);
+			if (active) this.setActiveLeaf(leaf, { focus: true });
 			return leaf;
 		}
-		async revealLeaf(leaf) { this.revealed.push(leaf.view.getViewType()); this.app._dom.right.classList.remove('is-collapsed'); }
+		/** (as Obsidian's: its sidebar opened, its tab chosen) */
+		async revealLeaf(leaf) {
+			this.revealed.push(leaf.view.getViewType());
+			const root = leaf.getRoot();
+			if (root instanceof WorkspaceSidedock && root.collapsed) root.expand();
+			leaf.parent?.selectTab(leaf);
+		}
 		/** A pane for something to be opened in (always a new one here). */
 		getLeaf() { const leaf = new WorkspaceLeaf(this.app, this.app._dom.main); this._leaves.push(leaf); return leaf; }
 		getRightLeaf() { const leaf = new WorkspaceLeaf(this.app, this.app._dom.right); this._leaves.push(leaf); return leaf; }
+		getLeftLeaf() { const leaf = new WorkspaceLeaf(this.app, this.app._dom.left); this._leaves.push(leaf); return leaf; }
+		/** (as Obsidian's: a new pane beside that one, made the active one; "vertical": side by side) */
+		createLeafBySplit(leaf, direction = 'vertical') {
+			const n = new WorkspaceLeaf(this.app, this.app._dom.main, leaf);
+			n._direction = direction;
+			this._leaves.push(n);
+			this.setActiveLeaf(n);
+			return n;
+		}
+		getMostRecentLeaf() {
+			const main = this._leaves.filter((l) => l.getRoot() === this.rootSplit);
+			return main.includes(this.activeLeaf) ? this.activeLeaf : (main[0] ?? null);
+		}
+		iterateRootLeaves(cb) { for (const l of this._leaves.slice()) if (l.getRoot() === this.rootSplit) cb(l); }
+		setActiveLeaf(leaf, params) {
+			this._activate(leaf);
+			if (params?.focus) leaf.containerEl.focus?.();
+		}
 		/** test helper: open a file of a type a plugin registered, in a new pane, in that plugin's view */
 		async _openFile(path) {
 			const file = this.app.vault.getAbstractFileByPath(path);

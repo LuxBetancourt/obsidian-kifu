@@ -1331,7 +1331,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 24); // the preview, 18 settings and the Keys page under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 25); // the preview, 19 settings and the Keys page under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');
@@ -1467,6 +1467,140 @@ await scenario('first enable adds the panel quietly; scrolling a board away keep
 		return before;
 	});
 	assert.equal(kept, 0);
+});
+
+/* What the sidebars show, left and right: "closed" when closed, then the view on show in it. */
+const sides = (page) => page.evaluate(() => {
+	const ws = window.harness.app.workspace;
+	const shown = (dock) => {
+		const t = dock.children[0];
+		return (dock.collapsed ? 'closed ' : '') + (t.children[t.currentTab]?.view?.getViewType() ?? '-');
+	};
+	return [shown(ws.leftSplit), shown(ws.rightSplit)];
+});
+
+/* Unlocking a board brings the move tree forward: its sidebar opened, its tab chosen. Locking the
+   board again, or closing its note, puts back what was there, unless it was changed by hand since. */
+await scenario('unlocking brings the move tree forward; locking or closing the note puts the sidebar back, unless changed by hand', {
+	files: { 'S.md': '# S\n\n```kifu\n(;SZ[9];B[dd])\n```\n\n```kifu\n(;SZ[9];B[ee])\n```\n' },
+	panes: [{ path: 'S.md', mode: 'source' }], autosave: 100,
+}, async (page) => {
+	// the panel in the right sidebar (as after the first enable), and another tab there on show
+	await page.evaluate(async () => {
+		const { O, app, plugin } = window.harness;
+		class Outline extends O.ItemView { getViewType() { return 'outline'; } getDisplayText() { return 'Outline'; } }
+		app._views.set('outline', (leaf) => new Outline(leaf));
+		plugin.onUserEnable();
+		await new Promise((r) => setTimeout(r, 50));
+		const leaf = app.workspace.getRightLeaf();
+		await leaf.setViewState({ type: 'outline' });
+		app.workspace.rightSplit.children[0].selectTab(leaf);
+	});
+	const lock = async (i) => { await toggleLock(page, i); await sleep(150); };
+	const run = (fn) => page.evaluate(fn);
+	assert.deepEqual(await sides(page), ['closed -', 'closed outline']);
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'kifu-tree']);
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'closed outline']);
+	// the sidebar open before: its tab comes back
+	await run(() => window.harness.app.workspace.rightSplit.expand());
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'kifu-tree']);
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'outline']);
+	// the move tree already on show: nothing changes, nothing to put back
+	await run(() => { const ws = window.harness.app.workspace; ws.rightSplit.children[0].selectTab(ws.getLeavesOfType('kifu-tree')[0]); });
+	await lock(0);
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'kifu-tree']);
+	// changed by hand meanwhile: another tab chosen; the sidebar closed
+	await run(() => { const ws = window.harness.app.workspace; ws.rightSplit.children[0].selectTab(ws.getLeavesOfType('outline')[0]); ws.rightSplit.collapse(); });
+	await lock(0);
+	await run(() => { const ws = window.harness.app.workspace; ws.rightSplit.children[0].selectTab(ws.getLeavesOfType('outline')[0]); });
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'outline']);
+	await run(() => window.harness.app.workspace.rightSplit.collapse());
+	await lock(0);
+	await run(() => window.harness.app.workspace.rightSplit.collapse());
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'closed kifu-tree']);
+	// two boards unlocked: put back once the last of them is locked
+	await run(() => { const ws = window.harness.app.workspace; ws.rightSplit.children[0].selectTab(ws.getLeavesOfType('outline')[0]); });
+	await lock(0);
+	await lock(1);
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'kifu-tree']);
+	await lock(1);
+	assert.deepEqual(await sides(page), ['closed -', 'closed outline']);
+	// the note closed while its board is unlocked: the same, once it is gone for good
+	await lock(0);
+	assert.deepEqual(await sides(page), ['closed -', 'kifu-tree']);
+	await run(() => window.harness.app.workspace.getLeavesOfType('markdown')[0].detach());
+	await sleep(200);
+	assert.deepEqual(await sides(page), ['closed -', 'kifu-tree']); // (a board drawn again comes back in that time)
+	await sleep(600);
+	assert.deepEqual(await sides(page), ['closed -', 'closed outline']);
+	assert.deepEqual(await notices(page), []);
+});
+
+await scenario('the move tree in the left sidebar or beside the note, as the setting says; moved there when it changes', {
+	files: { 'S.md': '# S\n\n```kifu\n(;SZ[9];B[dd])\n```\n' },
+	panes: [{ path: 'S.md', mode: 'source' }], autosave: 100,
+}, async (page) => {
+	// where the panel is: which side (or the main area), and whether it is on show there
+	const where = () => page.evaluate(() => {
+		const ws = window.harness.app.workspace;
+		return ws.getLeavesOfType('kifu-tree').map((l) => {
+			const root = l.getRoot();
+			const side = root === ws.leftSplit ? 'left' : root === ws.rightSplit ? 'right' : 'main';
+			const shown = side === 'main' || (!root.collapsed && l.parent.children[l.parent.currentTab] === l);
+			return side + (shown ? '' : ' (hidden)');
+		});
+	});
+	const set = (v) => page.evaluate(async (v) => {
+		await window.harness.app._settingTabs[0].setControlValue('treePlace', v);
+		await new Promise((r) => setTimeout(r, 50));
+	}, v);
+	const lock = async () => { await toggleLock(page); await sleep(150); };
+	await page.evaluate(() => window.harness.plugin.onUserEnable());
+	await sleep(50);
+	assert.deepEqual(await where(), ['right (hidden)']);
+	// the left sidebar: moved there, brought forward there, put back there
+	await set('left');
+	assert.deepEqual(await where(), ['left (hidden)']);
+	await lock();
+	assert.deepEqual(await sides(page), ['kifu-tree', 'closed -']);
+	await lock();
+	assert.deepEqual(await sides(page), ['closed kifu-tree', 'closed -']);
+	// beside the note: made when it is wanted, with a third of the room; the note stays the
+	// pane in use, and the keyboard with the board just unlocked
+	await set('main');
+	assert.deepEqual(await where(), []);
+	await lock();
+	assert.deepEqual(await where(), ['main']);
+	const widths = await page.evaluate(() => [...document.querySelectorAll('#main > .workspace-leaf')].map((l) => l.getBoundingClientRect().width));
+	assert.equal(widths.length, 2);
+	assert.ok(Math.abs(widths[1] / (widths[0] + widths[1]) - 0.35) < 0.02, String(widths));
+	assert.equal(await page.evaluate(() => window.harness.app.workspace.activeLeaf?.view?.getViewType()), 'markdown');
+	assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.kifu')), true);
+	// locked: the pane goes again
+	await lock();
+	assert.deepEqual(await where(), []);
+	assert.equal(await page.locator('#main > .workspace-leaf').count(), 1);
+	// shown by the command, it has the keyboard, and stays when a board is unlocked and locked
+	await page.evaluate(() => window.harness.app._commands.find((c) => c.id === 'show-tree').callback());
+	await sleep(100);
+	assert.deepEqual(await where(), ['main']);
+	assert.equal(await page.evaluate(() => window.harness.app.workspace.activeLeaf?.view?.getViewType()), 'kifu-tree');
+	await lock();
+	await lock();
+	assert.deepEqual(await where(), ['main']);
+	// back to the right sidebar: on show before, so on show there
+	await set('right');
+	assert.deepEqual(await where(), ['right']);
+	assert.equal(await page.locator('#main > .workspace-leaf').count(), 1);
+	assert.deepEqual(await notices(page), []);
 });
 
 await scenario('figure switch, try-again button, and edits that are still pending when the board goes away', {

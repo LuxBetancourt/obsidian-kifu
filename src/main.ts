@@ -14,6 +14,7 @@ import {
 	TAbstractFile,
 	TFile,
 	TFolder,
+	WorkspaceLeaf,
 	addIcon,
 	requestUrl,
 } from 'obsidian';
@@ -40,6 +41,7 @@ import { registerSgfEmbeds } from './sgfembed';
 import { BoardView } from './ui/boardview';
 import { TREE_ICON } from './ui/dom';
 import { TreePanel } from './ui/panel';
+import { PanelPlace } from './panelplace';
 
 /**
  * How long an unlocked board waits after the last edit before writing it. Writing
@@ -799,7 +801,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		};
 	}
 
-	/** First time the plugin is switched on: put the panel in the right sidebar, quietly. */
+	/** First time the plugin is switched on: put the panel in its sidebar, quietly. */
 	onUserEnable(): void {
 		void this.showPanel(false, false);
 	}
@@ -1365,6 +1367,13 @@ export default class KifuPlugin extends Plugin implements Host {
 	/** A board left the screen. */
 	sessionReleased(s: Session): void {
 		if (s.dirtyTree || s.dirtyHeader) this.requestSave(s, true);
+		if (s.edit && s.views.size === 0) {
+			// An unlocked board gone with its note (not one scrolled out of sight, nor drawn
+			// again): what the panel was brought forward over comes back.
+			window.setTimeout(() => {
+				if (!this.#unloaded && s.edit && s.views.size === 0 && !this.#noteOpen(s.notePath)) this.#panelDone(s);
+			}, 500);
+		}
 		if (s === this.activeSession && s.views.size === 0) {
 			// The panel's board is gone. A re-render brings it straight back; if it does not
 			// return in a moment the panel lets go of it (and takes it up again if it ever does).
@@ -1467,7 +1476,8 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 		const unlocked = (): void => {
 			// (on a phone the sidebar is a drawer that would cover the board)
-			if (s.edit && this.settings.revealPanel && !Platform.isMobile) void this.showPanel(false);
+			if (s.edit && this.settings.revealPanel && !Platform.isMobile) void this.showPanel(false, true, true, this.#leafOf(s));
+			if (!s.edit) this.#panelDone(s);
 		};
 		// Moves played on the locked board would become part of the record: ask first
 		// (unless "Always discard" was chosen once).
@@ -1491,7 +1501,10 @@ export default class KifuPlugin extends Plugin implements Host {
 
 	/** Lock a board that was left unlocked, now that it is shown only in the reading view. */
 	lockIfOnlyRead(s: Session): void {
-		if (s.edit && s.onlyRead) s.setEdit(false);
+		if (s.edit && s.onlyRead) {
+			s.setEdit(false);
+			this.#panelDone(s);
+		}
 	}
 
 	/**
@@ -1766,14 +1779,63 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 	}
 
-	/** Make sure the panel exists in the right sidebar; optionally bring it forward. */
-	async showPanel(focus: boolean, reveal = true): Promise<void> {
+	/** Where the panel opens, and what it is to put back. (Made when first wanted.) */
+	#panelPlace: PanelPlace | null = null;
+
+	#panels(): PanelPlace {
+		return (this.#panelPlace ??= new PanelPlace(this.app.workspace));
+	}
+
+	/**
+	 * Make sure the panel is open in its place (in a pane beside the note: only when it is to
+	 * be shown); optionally bring it forward. `remember`: what that changes is put back once
+	 * the board is locked again or its note closed. `near`: the pane of the board it is for.
+	 */
+	async showPanel(focus: boolean, reveal = true, remember = false, near: WorkspaceLeaf | null = null): Promise<void> {
 		try {
-			const leaf = await this.app.workspace.ensureSideLeaf(VIEW_TYPE, 'right', { active: focus, reveal });
-			if (leaf.view instanceof TreePanel) leaf.view.setSession(this.activeSession);
+			await this.settingsLoaded();
+			const leaf = await this.#panels().open(this.settings.treePlace, { focus, reveal, remember, near });
+			if (leaf?.view instanceof TreePanel) leaf.view.setSession(this.activeSession);
 		} catch (e) {
 			console.error('Kifu: could not open the move tree panel', e);
 		}
+	}
+
+	/** The setting of where the panel opens changed: it goes there. */
+	async panelMoved(): Promise<void> {
+		try {
+			await this.#panels().move(this.settings.treePlace);
+		} catch (e) {
+			console.error('Kifu: could not move the move tree panel', e);
+		}
+	}
+
+	/** A board is locked again, or gone with its note: what bringing the panel forward covered comes back. */
+	#panelDone(s: Session): void {
+		// (not while another board is unlocked on screen)
+		for (const o of [...this.#sessions, ...this.#detached]) if (o !== s && o.edit && o.views.size > 0) return;
+		this.#panelPlace?.putBack();
+	}
+
+	/** The pane of the board a session was last used in. */
+	#leafOf(s: Session): WorkspaceLeaf | null {
+		// (an element of the pane: not compared with this window's HTMLElement, it may be in a pop-out window)
+		const pane = (s.lastView instanceof BoardView ? s.lastView.pane() : null) as Node | null;
+		if (!pane || pane.nodeType !== Node.ELEMENT_NODE) return null;
+		let found: WorkspaceLeaf | null = null;
+		this.app.workspace.iterateRootLeaves((leaf) => {
+			if (!found && pane.contains(leaf.view.containerEl)) found = leaf;
+		});
+		return found;
+	}
+
+	/** Is the note (or SGF file) open in a pane? */
+	#noteOpen(path: string): boolean {
+		let open = false;
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			if ((leaf.view as unknown as { file?: { path: string } | null }).file?.path === path) open = true;
+		});
+		return open;
 	}
 }
 

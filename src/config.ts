@@ -29,7 +29,9 @@ export interface KifuSettings {
 	reply: 'first' | 'random';
 	/** Pause before the reply is played, in milliseconds. */
 	replyDelay: number;
-	/** Bring the move tree panel forward when a board is unlocked. */
+	/** Where the move tree panel opens: a sidebar, or a pane beside the note. */
+	treePlace: 'right' | 'left' | 'main';
+	/** Bring the move tree panel forward when a board is unlocked (and put back what was there when it is locked). */
 	revealPanel: boolean;
 	/** Moves played on a locked board, when it is unlocked: ask whether to keep them, or discard them without asking. */
 	playedMoves: 'ask' | 'discard';
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: KifuSettings = {
 	arrows: 'filled',
 	reply: 'random',
 	replyDelay: 350,
+	treePlace: 'right',
 	revealPanel: true,
 	playedMoves: 'ask',
 	keys: {},

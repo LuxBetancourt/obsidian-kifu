@@ -36,6 +36,7 @@ export function sanitize(data: unknown): KifuSettings {
 	pick('arrows', oneOf(...ARROW_STYLES));
 	pick('reply', oneOf('first', 'random'));
 	pick('replyDelay', (v) => typeof v === 'number' && v >= 0 && v <= 5000);
+	pick('treePlace', oneOf('right', 'left', 'main'));
 	pick('revealPanel', bool);
 	pick('playedMoves', oneOf('ask', 'discard'));
 	// (only actions there are, with keys that can be; the defaults are not kept)
@@ -189,8 +190,13 @@ export class KifuSettingTab extends PluginSettingTab {
 				heading: 'Editing',
 				items: [
 					{
+						name: 'Where the move tree opens',
+						desc: 'In the right or the left sidebar, or in a pane of its own beside the note.',
+						control: { type: 'dropdown', key: 'treePlace', options: { right: 'Right sidebar', left: 'Left sidebar', main: 'Beside the note' } },
+					},
+					{
 						name: 'Open the move tree when a board is unlocked',
-						desc: 'Brings the panel in the right sidebar forward, where comments are written.',
+						desc: 'Brings the panel forward, where comments are written. Locking the board again, or closing its note, puts back what was there before.',
 						control: { type: 'toggle', key: 'revealPanel' },
 					},
 					{
@@ -259,6 +265,7 @@ export class KifuSettingTab extends PluginSettingTab {
 		if (!(key in checked) || checked[key as keyof KifuSettings] !== v) return;
 		Object.assign(plugin.settings, checked);
 		this.#redraw?.();
+		if (key === 'treePlace') void plugin.panelMoved();
 		await plugin.saveSettings();
 	}
 
