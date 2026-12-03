@@ -2278,5 +2278,48 @@ await scenario('territory: marked by hand, or worked out by a click that a click
 	assert.deepEqual(await notices(page), []);
 });
 
+/* While territory is shown, the board is a count, as Go programs show one: no move numbers on
+   the stones (a label written in the record stays), and a numbered figure gives way to the
+   position as it stands, its captured stones gone. The count taken back, the numbers are back. */
+{
+	// a game to count (the territory GIF's position, played as moves: 7 and 30 die), a label on 21
+	const B = 'ca bb cb gb bc ad bd cd ce de ee fe ff gf cg fg eh gh fi gi'.split(' ');
+	const W = 'da db fb cc dc hc dd ed fd gd ge he ie hf bg gg hg hh hi'.split(' ');
+	const game = `(;GM[1]FF[4]SZ[9]${B.map((b, i) => `;B[${b}]` + (W[i] ? `;W[${W[i]}]` : '')).join('')}LB[ee:A])`;
+	// a figure whose white 2 is taken by 3, as it is and counted
+	const figure = '(;GM[1]SZ[9];B[ab];W[aa];B[ba];W[ee])';
+	const block = (body) => '```kifu\n' + body + '\n```\n';
+	await scenario('territory shown: no move numbers on the stones, and no numbered figure', {
+		files: { 'N.md': `# N\n\n${block('view: full\n' + game)}\n${block('numbers: on\n' + figure)}\n${block('numbers: on\n' + figure.replace(')', 'TB[aa][bb])'))}` },
+		live: ['N.md'], autosave: 150,
+	}, async (page) => {
+		await sleep(300);
+		const numbers = async (i) => (await labels(page, i)).split(',').filter((s) => /^\d+$/.test(s)).length;
+		// the figure keeps its captured stone in place; counted, the stone is gone and so are the numbers
+		assert.equal(await labels(page, 1), '1,2,3,4');
+		assert.deepEqual(await stones(page, 1), { black: 2, white: 2 });
+		assert.equal(await labels(page, 2), '');
+		assert.deepEqual(await stones(page, 2), { black: 2, white: 1 });
+		// while editing, every move shows its number (the label in place of 21)
+		await toggleLock(page); await sleep(250);
+		assert.equal(await numbers(0), 38);
+		assert.ok((await labels(page, 0)).split(',').includes('A'));
+		// the count worked out: squares, dead stones veiled, and of what is written only the label
+		const area = tool(page, 'Highlight, dim');
+		await area.click();
+		await page.locator('.kifu-palette .kifu-btn[aria-label^="Territory"]').click();
+		await sleep(600);
+		assert.ok((await page.locator('.kifu-svg').first().locator('.kifu-terr').count()) > 20);
+		assert.equal(await labels(page, 0), 'A');
+		// on round the palette with nothing done, the count is taken back: the numbers again
+		await area.click();
+		await sleep(600);
+		assert.equal(await page.locator('.kifu-svg').first().locator('.kifu-terr').count(), 0);
+		assert.equal(await numbers(0), 38);
+		assert.deepEqual(await editorLog(page), []);
+		assert.deepEqual(await notices(page), []);
+	});
+}
+
 await browser.close();
 process.exit(report() ? 1 : 0);

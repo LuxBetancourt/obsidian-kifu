@@ -842,7 +842,17 @@ export class Session {
 	model(): Model {
 		const { w, h, cur } = this;
 		const pos = this.position();
-		const numbering = this.numbering();
+		const index = (pt: string): number => {
+			const x = coord(pt.charCodeAt(0));
+			const y = coord(pt.charCodeAt(1));
+			return x >= 0 && y >= 0 && x < w && y < h ? y * w + x : -1;
+		};
+		const indexes = (pts: string[]): Set<number> => new Set(pts.map(index).filter((i) => i >= 0));
+		const tb = indexes(points(cur.props.TB));
+		const tw = indexes(points(cur.props.TW));
+		// While territory is shown, the board is a count, as Go programs show one: no move
+		// numbers on the stones, and no figure with its captured stones kept in place.
+		const numbering = tb.size || tw.size ? null : this.numbering();
 		let grid = pos.board.g;
 		let labels = new Map<number, string>();
 		let notes: FigureNote[] = [];
@@ -860,11 +870,6 @@ export class Session {
 			}
 		}
 		const marks = new Map<number, string>();
-		const index = (pt: string): number => {
-			const x = coord(pt.charCodeAt(0));
-			const y = coord(pt.charCodeAt(1));
-			return x >= 0 && y >= 0 && x < w && y < h ? y * w + x : -1;
-		};
 		for (const id of MARKS) {
 			for (const pt of points(cur.props[id])) {
 				const i = index(pt);
@@ -884,7 +889,6 @@ export class Session {
 				if (from >= 0 && to >= 0 && from !== to) lines.push({ from, to, arrow });
 			}
 		}
-		const indexes = (pts: string[]): Set<number> => new Set(pts.map(index).filter((i) => i >= 0));
 		const resting = this.restingView();
 		const wanted = parseBool(this.opts.comments) ?? this.host.settings.showComments;
 		const text = (cur === this.home ? this.opts.caption : undefined) ?? (wanted ? getText(cur, 'C') : '');
@@ -907,8 +911,8 @@ export class Session {
 			lines,
 			selected: indexes(points(cur.props.SL)),
 			dimmed: indexes(this.dimmedAt(cur)),
-			tb: indexes(points(cur.props.TB)),
-			tw: indexes(points(cur.props.TW)),
+			tb,
+			tw,
 			// the move just played gets a ring, whatever is written on it, at rest too
 			last: (parseBool(this.opts.last) ?? this.host.settings.lastMove) ? pos.last : -1,
 			notes,

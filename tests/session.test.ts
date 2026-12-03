@@ -364,6 +364,24 @@ test('figure at rest, live position once you move', () => {
 	assert.equal(make('problem: yes\n' + ko).problem, true);
 });
 
+test('territory shown: the board is a count, with no move numbers on the stones and no figure', () => {
+	// the figure above, its last move counted: the position as it stands, without numbers or notes
+	const ko = 'numbers: on\n(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[ed];W[bb]TW[aa])';
+	const s = make(ko);
+	const m = s.model();
+	assert.equal(m.tw.size, 1);
+	assert.equal(m.labels.size, 0);
+	assert.deepEqual(m.notes, []);
+	assert.equal(stone(s, 'cb'), 0); // taken back in the ko: not kept in place, as a figure would
+	// a label written in the record stays
+	assert.equal(label(make(ko.replace('TW[aa]', 'TW[aa]LB[ee:A]')), 'ee'), 'A');
+	// while editing: no numbers where the count is shown, numbers again a move before it
+	s.setEdit(true);
+	assert.equal(s.model().labels.size, 0);
+	s.prev();
+	assert.equal(label(s, 'ed'), '3');
+});
+
 test('navigation remembers the branch you came from', () => {
 	const s = make(PROBLEM);
 	s.goto(s.home.children[1]);
