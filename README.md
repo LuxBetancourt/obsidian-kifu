@@ -57,7 +57,7 @@ While a board is unlocked the whole board is shown, with the part that will be h
 | ● ○ Stones | Puts a stone down without it being a move (for setting up a position). Click a stone of the same colour to take it off. |
 | △ Shapes | A triangle, square, circle or cross, chosen in the palette. Marks belong to the move you are on, so every move can carry its own. |
 | A | Labels. The palette switches between `a`, `A` and `1`, and its little box holds the next label: type `a`, `A`, `1`, `51`… (Enter when done) and each click counts on from there. Undo takes a label back and counts back with it. |
-| ↗ Arrows and lines | Drag from one point to another to draw an arrow, or a line (chosen in the palette). Drawing the same one again takes it away. An arrow has a filled head, an open head (←) or a double line (⇐): the **Arrows** setting, or `arrows: open` for one board. |
+| ↗ Line segments and arrows | Drag from one point to another to draw an arrow, or a line segment (chosen in the palette). Drawing the same one again takes it away. An arrow has a filled head, an open head (←) or a double line (⇐): the **Arrows** setting, or `arrows: open` for one board. |
 | ▨ Highlight, dim and territory | Click a point, or drag across a rectangle, to highlight it: light grey, or diagonal stripes (with or without a border along the region's edge, still or slowly sliding), or a small square (the **Highlighted points** setting, or `highlight: stripes` for one board). Sliding stripes stand still when the system asks for less motion. Choose dim in the palette to dim points instead, fading the stones and lines there; dimming carries on to the moves after it until you change it. A drag that starts on a point already highlighted (or dimmed) takes the rectangle off. The palette also marks territory: see *Territory* below. |
 | Eraser | Removes what is drawn on a point (a shape, a label, a highlight, territory, the arrows and lines that start or end there); a second click removes the stone under it. |
 | Crop | Drag to choose the part of the board the locked board shows. Double-click (or double-tap) to go back to the automatic crop. |
@@ -335,8 +335,8 @@ On a board alone:
 | `P` | unlocked: play moves; again: switch who plays next |
 | `B` `W` | black stone, white stone |
 | `T` `S` `C` `X` | triangle, square, circle, cross |
-| `L` | labels; again: the next series (`a`, `A`, `1`) |
-| `A` | arrows; again: lines (and back) |
+| `A` | labels; again: the next series (`a`, `A`, `1`) |
+| `L` | arrows; again: line segments (and back) |
 | `H` | highlight; again: dim, black's territory, white's territory, territory worked out (and round) |
 | `E` | eraser |
 | `R` | crop |
@@ -346,6 +346,8 @@ On a board alone:
 | `F` | open the locked board at this position (⚑), or not |
 
 A tool's key does what a click on its button does, without the palette: pressed again while the tool is in hand, it goes on to the next choice. The buttons' tooltips show their keys.
+
+The keys in this second table can be changed under **Settings → Kifu → Editing → Keys**: click the key shown beside an action and press the one you want (Esc leaves it as it was). A key another action had goes to that action in exchange, so no two share one; the button at the top of the page puts the usual keys back. Letters can take Shift (`Shift+P`), but not Ctrl, Cmd or Alt, which stay Obsidian's. On a keyboard whose letters are not Latin, a letter key counts as the Latin letter in its place. `Enter`, and the keys of the first table, stay as they are.
 
 In the panel's comment box, and in the box for the next label, every key belongs to the text you are typing, undo included.
 
@@ -376,7 +378,7 @@ Option lines come first in the block, one per line, before any SGF.
 
 ## Settings
 
-**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, whether unlocking brings the panel forward, and whether to ask about moves played on a locked board. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
+**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, whether unlocking brings the panel forward, whether to ask about moves played on a locked board, and the keys of the tools. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
 
 **What's new:** once after each update, a window shows the new features, each with a short animation (loaded from the plugin's page on GitHub when the window opens). A fresh install shows nothing. Turn it off under **Settings → Kifu → Updates**, or with the link at the bottom of the window.
 

@@ -10,31 +10,34 @@ import { BLACK, WHITE, getMove } from '../sgf';
 import { ARROW_STYLES, BoardSvg, HIGHLIGHTS, MarkGhost, fitCell } from './boardsvg';
 import { clear, el, icon, iconButton, renderComment, setIcon, textButton } from './dom';
 import { fromShown, orientModel, shownColor } from '../orient';
+import { keyBindings, keyLabel, keyName } from '../keys';
 
 /**
- * The tool buttons: id, icon, title. Five of them have a palette of choices (see CHOICES
- * and #pick): who plays next, the shape, the label series, arrow or line, highlight or dim.
+ * The tool buttons: id, icon, title, and the actions whose keys the title ends with (see
+ * keys.ts). Five of them have a palette of choices (see CHOICES and #pick): who plays next,
+ * the shape, the label series, line segment or arrow, highlight or dim.
  */
-const TOOLS: [string, string, string][] = [
-	['play', 'playB', 'Play moves, and who plays next: black or white (P)'],
-	['black', 'black', 'Black stone (B)'],
-	['white', 'white', 'White stone (W)'],
-	['shape', 'TR', 'Triangle, square, circle or cross (T, S, C, X)'],
-	['label', 'label', 'Letter or number: a, A or 1 (L)'],
-	['line', 'arrow', 'Arrow or line: drag from one point to another (A)'],
-	['area', 'highlight', 'Highlight, dim or territory: click a point, or drag across a rectangle (H)'],
-	['erase', 'erase', 'Eraser (E)'],
-	['crop', 'crop', 'Choose the part of the board to show: drag; double-click or double-tap for the default (R)'],
+const TOOLS: [string, string, string, string[]][] = [
+	['play', 'playB', 'Play moves, and who plays next: black or white', ['play']],
+	['black', 'black', 'Black stone', ['black']],
+	['white', 'white', 'White stone', ['white']],
+	['shape', 'TR', 'Triangle, square, circle or cross', ['TR', 'SQ', 'CR', 'MA']],
+	['label', 'label', 'Letter or number: a, A or 1', ['label']],
+	['line', 'arrow', 'Line segment or arrow: drag from one point to another', ['line']],
+	['area', 'highlight', 'Highlight, dim or territory: click a point, or drag across a rectangle', ['area']],
+	['erase', 'erase', 'Eraser', ['erase']],
+	['crop', 'crop', 'Choose the part of the board to show: drag; double-click or double-tap for the default', ['crop']],
 ];
 
 /**
- * The tools' keys, on an unlocked board that has the keyboard: a letter takes up its tool as
- * last used, and pressed again while the tool is in hand goes on to its next choice (who plays
- * next, the label series, arrow or line, highlight or dim), as a click again on the button
- * does. The shapes have a key each. (Other keys: #hotkey, and #onKey for Enter.)
+ * The tools with a key (see keys.ts), on an unlocked board that has the keyboard: the key takes
+ * up its tool as last used, and pressed again while the tool is in hand goes on to its next
+ * choice (who plays next, the label series, line segment or arrow, highlight or dim), as a
+ * click again on the button does. The shapes have a key each. (Other keys: #hotkey, and
+ * #onKey for Enter.)
  */
-const TOOL_KEYS: Record<string, string> = { p: 'play', b: 'black', w: 'white', l: 'label', a: 'line', h: 'area', e: 'erase', r: 'crop' };
-const SHAPE_KEYS: Record<string, Shape> = { t: 'TR', s: 'SQ', c: 'CR', x: 'MA' };
+const TOOL_ACTIONS = new Set(['play', 'black', 'white', 'label', 'line', 'area', 'erase', 'crop']);
+const SHAPE_ACTIONS = new Set<string>(['TR', 'SQ', 'CR', 'MA']);
 
 /** One choice in a palette: its key, an icon (or a character or two, `text`), and its name. */
 interface Choice {
@@ -63,7 +66,7 @@ const CHOICES: Record<string, Choice[]> = {
 	],
 	line: [
 		{ key: 'AR', icon: 'arrow', title: 'Arrow' },
-		{ key: 'LN', icon: 'line', title: 'Line' },
+		{ key: 'LN', icon: 'line', title: 'Line segment' },
 	],
 	area: [
 		{ key: 'SL', icon: 'highlight', title: 'Highlight' },
@@ -726,11 +729,13 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	#buildTools(s: Session): void {
 		const bar = (this.#tools = el(this.#root, 'div', 'kifu-tools'));
 		this.#toolBtns.clear();
+		this.#keyed = [];
 		let group = el(bar, 'div', 'kifu-group');
-		for (const [tool, ic, title] of TOOLS) {
+		for (const [tool, ic, title, keys] of TOOLS) {
 			if (tool === 'shape' || tool === 'crop') group = el(bar, 'div', 'kifu-group');
 			const b = iconButton(group, ic, title, () => this.#pick(s, tool));
 			this.#toolBtns.set(tool, b);
+			this.#keyed.push([b, title, keys]);
 			if (CHOICES[tool]) {
 				// (a corner notch says it has a palette)
 				b.classList.add('has-palette');
@@ -746,23 +751,49 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 				});
 			}
 			// (beside the play tool: passing is playing too)
-			if (tool === 'play') this.#toolBtns.set('pass', iconButton(group, 'pass', 'Pass, for the side to play (Shift+P)', () => s.pass()));
+			if (tool === 'play') {
+				const pass = iconButton(group, 'pass', 'Pass, for the side to play', () => s.pass());
+				this.#toolBtns.set('pass', pass);
+				this.#keyed.push([pass, 'Pass, for the side to play', ['pass']]);
+			}
 		}
+		// (the keys of the last four can be changed in the settings; the others' cannot)
 		const more: [string, string, string, () => void][] = [
-			['figure', 'figure', 'When locked, show the moves as a numbered figure (#)', () => s.setFigure(!s.figure)],
-			['start', 'flag', 'Open the board at this position when the note is shown (F)', () => s.toggleStart()],
+			['figure', 'figure', 'When locked, show the moves as a numbered figure', () => s.setFigure(!s.figure)],
+			['start', 'flag', 'Open the board at this position when the note is shown', () => s.toggleStart()],
 			['undo', 'undo', 'Undo, Ctrl/Cmd+Z (redo: Ctrl/Cmd+Shift+Z)', () => s.undo()],
 			['prev', 'prev', 'Previous move (←)', () => s.prev()],
 			['next', 'next', 'Next move (→)', () => s.next()],
-			['correct', 'check', 'Mark this line as correct (+)', () => s.mark('correct')],
-			['incorrect', 'cross', 'Mark this line as incorrect (-)', () => s.mark('incorrect')],
+			['correct', 'check', 'Mark this line as correct', () => s.mark('correct')],
+			['incorrect', 'cross', 'Mark this line as incorrect', () => s.mark('incorrect')],
 			['promote', 'up', 'Move this variation up', () => s.promote()],
 			['delete', 'trash', 'Delete this move and what follows (Delete or Backspace)', () => s.deleteNode()],
 		];
 		for (const [id, ic, title, fn] of more) {
 			if (id === 'undo' || id === 'prev' || id === 'correct' || id === 'promote') group = el(bar, 'div', 'kifu-group');
 			// (the figure and start switches sit with the crop tool: they all decide what the locked board shows)
-			this.#toolBtns.set(id, iconButton(group, ic, title, fn));
+			const b = iconButton(group, ic, title, fn);
+			this.#toolBtns.set(id, b);
+			if (id === 'figure' || id === 'start' || id === 'correct' || id === 'incorrect') this.#keyed.push([b, title, [id]]);
+		}
+		this.#keysShown = '';
+		this.#showKeys();
+	}
+
+	/** The buttons whose titles end with their keys: the button, its title, the actions whose keys it shows. */
+	#keyed: [HTMLElement, string, string[]][] = [];
+	/** The keys the titles show now (the settings' own keys, as text). */
+	#keysShown = '';
+
+	/** Each button's title, with its keys as the settings have them now (again only when they have changed). */
+	#showKeys(): void {
+		const custom = this.#plugin.settings.keys;
+		const sig = JSON.stringify(custom);
+		if (sig === this.#keysShown) return;
+		this.#keysShown = sig;
+		const { keyOf } = keyBindings(custom);
+		for (const [b, title, ids] of this.#keyed) {
+			b.setAttribute('aria-label', `${title} (${ids.map((id) => keyLabel(keyOf.get(id) ?? '')).join(', ')})`);
 		}
 	}
 
@@ -790,7 +821,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	}
 
 	/**
-	 * A tool's key (see TOOL_KEYS), as a click on its button but with no palette: the tool
+	 * A tool's key (see TOOL_ACTIONS), as a click on its button but with no palette: the tool
 	 * taken up as last used, or, in hand already, its next choice.
 	 */
 	#keyTool(s: Session, id: string): void {
@@ -806,39 +837,30 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		}
 	}
 
-	/** A key for a tool or a button of the strip, on an unlocked board: was it one? (See TOOL_KEYS.) */
+	/** A key for a tool or a button of the strip, on an unlocked board: was it one? (See keys.ts.) */
 	#hotkey(s: Session, ev: KeyboardEvent): boolean {
-		if (ev.isComposing || ev.key.length !== 1) return false;
-		const k = ev.key.toLowerCase();
+		const k = keyName(ev);
+		if (!k) return false;
+		const { keyOf, actionOf } = keyBindings(this.#plugin.settings.keys);
+		// ("=" is "+" without Shift, where they share a key)
+		const action = actionOf.get(k) ?? (k === '=' && keyOf.get('correct') === '+' ? 'correct' : null);
+		if (!action) return false;
 		// (a key held down does its work once)
-		const once = !ev.repeat;
-		// these whatever the Shift key (on many keyboards it is what types them)
-		if (k === '#') {
-			if (once && !s.fileView) s.setFigure(!s.figure);
-			return true;
+		if (ev.repeat) return true;
+		if (TOOL_ACTIONS.has(action)) {
+			// (the crop is not for an SGF file shown by itself: no button, no key)
+			if (!(action === 'crop' && s.fileView)) this.#keyTool(s, action);
+		} else if (SHAPE_ACTIONS.has(action)) {
+			s.setTool(action as Shape);
+		} else if (action === 'pass') {
+			s.pass();
+		} else if (action === 'figure') {
+			if (!s.fileView) s.setFigure(!s.figure);
+		} else if (action === 'correct' || action === 'incorrect') {
+			if (s.cur.parent) s.mark(action);
+		} else if (action === 'start') {
+			if (!s.fileView && ((s.hasStart && s.cur === s.home) || s.canSetStart)) s.toggleStart();
 		}
-		if (k === '+' || k === '=' || k === '-') {
-			if (once && s.cur.parent) s.mark(k === '-' ? 'incorrect' : 'correct');
-			return true;
-		}
-		if (ev.shiftKey) {
-			if (k !== 'p') return false;
-			if (once) s.pass();
-			return true;
-		}
-		if (k === 'f') {
-			if (once && !s.fileView && ((s.hasStart && s.cur === s.home) || s.canSetStart)) s.toggleStart();
-			return true;
-		}
-		const shape = SHAPE_KEYS[k];
-		if (shape) {
-			if (once) s.setTool(shape);
-			return true;
-		}
-		const id = TOOL_KEYS[k];
-		if (!id) return false;
-		// (the crop is not for an SGF file shown by itself: no button, no key)
-		if (once && !(id === 'crop' && s.fileView)) this.#keyTool(s, id);
 		return true;
 	}
 
@@ -986,6 +1008,8 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 
 	#renderTools(s: Session, m: Model): void {
 		if (!this.#tools) this.#buildTools(s);
+		// (keys changed in the settings while the strip is up)
+		this.#showKeys();
 		const btn = (id: string) => this.#toolBtns.get(id) as HTMLButtonElement;
 		for (const [tool] of TOOLS) {
 			const on = tool === 'shape' ? isShape(s.tool) : tool === 'line' ? isLine(s.tool) : tool === 'area' ? isArea(s.tool) : s.tool === tool;

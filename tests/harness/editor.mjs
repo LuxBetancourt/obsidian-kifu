@@ -1756,9 +1756,9 @@ await scenario('buttons with choices: a click shows the palette, a click again g
 			return animate.apply(this, args);
 		};
 	});
-	const line = tool(page, 'Arrow or line');
+	const line = tool(page, 'Line segment or arrow');
 	await line.click();
-	assert.deepEqual(await choices(), ['Arrow (in force)', 'Line']);
+	assert.deepEqual(await choices(), ['Arrow (in force)', 'Line segment']);
 	assert.equal(await pal.count(), 1);
 	assert.equal(await page.evaluate(() => window.__rises), 1);
 	await page.mouse.click(5, 5);
@@ -1775,7 +1775,7 @@ await scenario('buttons with choices: a click shows the palette, a click again g
 	assert.equal(await open(), false);
 	// on the way up from the button into the palette it stays, and a choice there puts it away
 	await over();
-	const choice = await pal.locator('.kifu-btn[aria-label="Line"]').boundingBox();
+	const choice = await pal.locator('.kifu-btn[aria-label="Line segment"]').boundingBox();
 	await page.mouse.move(choice.x + choice.width / 2, choice.y + choice.height / 2, { steps: 4 });
 	await sleep(600);
 	assert.equal(await open(), true);
@@ -1786,7 +1786,7 @@ await scenario('buttons with choices: a click shows the palette, a click again g
 	// shown by the mouse and then clicked (on to the next choice), it stays when the mouse leaves
 	await over();
 	await line.click();
-	assert.deepEqual(await choices(), ['Arrow (in force)', 'Line']);
+	assert.deepEqual(await choices(), ['Arrow (in force)', 'Line segment']);
 	await away();
 	await sleep(600);
 	assert.equal(await open(), true);
@@ -1864,11 +1864,11 @@ await scenario('keys for the tools: a letter takes one up, again goes on to its 
 	await page.keyboard.press('r');
 	assert.equal(await on('Choose the part'), true);
 	// again, the next choice (with no palette coming up); a key held down, once
-	await page.keyboard.press('a');
-	assert.equal(await on('Arrow or line'), true);
-	assert.equal(await icon('Arrow or line'), 'arrow');
-	await page.keyboard.press('a');
-	assert.equal(await icon('Arrow or line'), 'line');
+	await page.keyboard.press('l');
+	assert.equal(await on('Line segment or arrow'), true);
+	assert.equal(await icon('Line segment or arrow'), 'arrow');
+	await page.keyboard.press('l');
+	assert.equal(await icon('Line segment or arrow'), 'line');
 	await page.keyboard.press('h');
 	assert.equal(await icon('Highlight, dim'), 'highlight');
 	await page.keyboard.down('h');
@@ -1876,9 +1876,9 @@ await scenario('keys for the tools: a letter takes one up, again goes on to its 
 	await page.keyboard.up('h');
 	assert.equal(await icon('Highlight, dim'), 'dim');
 	assert.equal(await page.locator('.kifu-palette:visible').count(), 0);
-	await page.keyboard.press('l');
+	await page.keyboard.press('a');
 	assert.equal(await on('Letter or number'), true);
-	await page.keyboard.press('l'); // (a, A)
+	await page.keyboard.press('a'); // (a, A)
 	await clickPoint(page, 0, 'cc');
 	assert.equal(await labels(page), '1,A'); // (1: the number on the move played)
 	// P: play, and again who plays next (White after Black's move; then Black); Shift+P passes
@@ -1910,7 +1910,7 @@ await scenario('keys for the tools: a letter takes one up, again goes on to its 
 	await page.keyboard.press('Shift+B');
 	assert.equal(await on('Black stone'), false);
 	// in the label box the letters are text
-	await page.keyboard.press('l');
+	await page.keyboard.press('a');
 	await tool(page, 'Letter or number').hover();
 	await page.locator('.kifu-palette .kifu-label').click();
 	await page.keyboard.type('bw');
@@ -1922,6 +1922,85 @@ await scenario('keys for the tools: a letter takes one up, again goes on to its 
 	await sleep(250);
 	assert.deepEqual(await isEditing(page), [false]);
 	assert.deepEqual(await editorLog(page), []);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* The keys of the tools, changed on the settings page (Editing, then Keys): each action's button shows
+   its key, and once clicked waits for the next key, which nothing else hears (Esc leaves the key as it
+   was; one with Ctrl is no key for a tool). A key another action had goes to that action in exchange.
+   The board takes the new keys at once, and its tooltips name them; a button puts the usual ones back. */
+await scenario('keys changed on the settings page: the board follows, a key taken is swapped, the usual ones come back', {
+	files: { 'K.md': '# K\n\n```kifu\n(;GM[1]SZ[9];B[ee])\n```\n\nafter\n' }, live: ['K.md'], autosave: 150,
+}, async (page) => {
+	await sleep(300);
+	const on = (title) => tool(page, title).evaluate((b) => b.classList.contains('is-active'));
+	const saved = () => page.evaluate(() => JSON.parse(window.harness.plugin._data ?? '{}').keys);
+	const board = page.locator('.cm-content .kifu').first();
+	await page.evaluate(() => {
+		const t = window.harness.app._settingTabs[0];
+		document.getElementById('main').appendChild(t.containerEl);
+		t.display();
+	});
+	// an entry under Editing, opening a page of its own
+	const entry = page.locator('.setting-item.mod-navigable', { hasText: 'Keys' });
+	assert.equal(await entry.locator('.setting-item-display-value').count(), 0);
+	await entry.click();
+	const rows = page.locator('.setting-item:not(.setting-item-heading)');
+	const keys = () => rows.locator('button').allTextContents();
+	const usual = ['P', 'Shift+P', 'B', 'W', 'T', 'S', 'C', 'X', 'A', 'L', 'H', 'E', 'R', '+', '-', '#', 'F'];
+	assert.deepEqual(await keys(), usual);
+	const button = (name) => rows.filter({ hasText: name }).locator('button');
+	const label = button('Letters and numbers');
+	// Esc: the key stays, and nothing else heard it (the settings would have closed)
+	await page.evaluate(() => {
+		window.__heard = [];
+		document.addEventListener('keydown', (e) => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) window.__heard.push(e.key); });
+	});
+	await label.click();
+	assert.equal(await label.textContent(), 'Press a key…');
+	await page.keyboard.press('Escape');
+	assert.equal(await label.textContent(), 'A');
+	// with Ctrl: still waiting; then Q, for the eraser
+	const eraser = button('Eraser');
+	await eraser.click();
+	await page.keyboard.press('Control+k');
+	assert.equal(await eraser.textContent(), 'Press a key…');
+	await page.keyboard.press('q');
+	assert.equal(await eraser.textContent(), 'Q');
+	assert.deepEqual(await page.evaluate(() => window.__heard), []);
+	// L, the line tool's: the two change places (the keys as they used to be)
+	await label.click();
+	await page.keyboard.press('l');
+	assert.equal(await label.textContent(), 'L');
+	assert.equal(await button('Line segments and arrows').textContent(), 'A');
+	await sleep(700);
+	assert.deepEqual(await saved(), { label: 'l', line: 'a', erase: 'q' });
+	// back on the settings tab, the entry says the keys are not the usual ones
+	await page.locator('.setting-page-back').click();
+	assert.equal(await entry.locator('.setting-item-display-value').textContent(), 'Changed');
+	// the board: L takes up the labels, A the lines, and the tooltips say so
+	await board.evaluate((e) => e.focus());
+	await page.keyboard.press('Enter');
+	await sleep(250);
+	assert.equal(await board.evaluate((e) => e.classList.contains('is-editing')), true);
+	await page.keyboard.press('l');
+	assert.equal(await on('Letter or number'), true);
+	await page.keyboard.press('a');
+	assert.equal(await on('Line segment or arrow'), true);
+	await page.keyboard.press('q');
+	assert.equal(await on('Eraser'), true);
+	assert.equal(await tool(page, 'Letter or number').getAttribute('aria-label'), 'Letter or number: a, A or 1 (L)');
+	assert.equal(await tool(page, 'Line segment or arrow').getAttribute('aria-label'), 'Line segment or arrow: drag from one point to another (A)');
+	// the usual keys back
+	await entry.click();
+	await page.locator('.setting-item-heading button[aria-label="Restore the usual keys"]').click();
+	assert.deepEqual(await keys(), usual);
+	await sleep(700);
+	assert.deepEqual(await saved(), {});
+	await board.evaluate((e) => e.focus());
+	await page.keyboard.press('a');
+	assert.equal(await on('Letter or number'), true);
+	assert.equal(await tool(page, 'Letter or number').getAttribute('aria-label'), 'Letter or number: a, A or 1 (A)');
 	assert.deepEqual(await notices(page), []);
 });
 
@@ -1968,7 +2047,7 @@ await scenario('arrows and lines by a drag; highlighting and dimming by a click 
 	await sleep(300);
 	await toggleLock(page); await sleep(250);
 	const game = async () => flat(blocks(await doc(page))[0]);
-	const line = tool(page, 'Arrow or line');
+	const line = tool(page, 'Line segment or arrow');
 	const area = tool(page, 'Highlight, dim');
 	const icon = (b) => b.locator('svg').getAttribute('data-icon');
 	// an arrow (the first time): dragged from one point to another, here onto the last move
@@ -1984,7 +2063,7 @@ await scenario('arrows and lines by a drag; highlighting and dimming by a click 
 	assert.equal(await game(), '(;GM[1]SZ[9];B[ee]AR[cc:ee][ee:ge])');
 	// lines, chosen in the button's palette
 	await line.click();
-	await page.locator('.kifu-palette .kifu-btn[aria-label="Line"]').click();
+	await page.locator('.kifu-palette .kifu-btn[aria-label="Line segment"]').click();
 	assert.equal(await icon(line), 'line');
 	await dragPoints(page, 0, ['aa', 'ba', 'ca']);
 	await sleep(600);

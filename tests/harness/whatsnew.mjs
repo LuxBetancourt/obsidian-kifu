@@ -261,7 +261,7 @@ await record('markup', {
 	await tap(page, 0, 'gf');
 	await sleep(500);
 	// an arrow, dragged
-	await press(page, tool(page, 'Arrow or line'));
+	await press(page, tool(page, 'Line segment or arrow'));
 	await sleep(700);
 	await drag(page, 0, 'ee', 'eg');
 	await sleep(600);
@@ -338,7 +338,7 @@ await record('keys', {
 	await inHand('t', 'Triangle, square');
 	await tap(page, 0, 'gg');
 	await sleep(700);
-	await inHand('a', 'Arrow or line');
+	await inHand('l', 'Line segment or arrow');
 	await drag(page, 0, 'cc', 'ee');
 	await sleep(700);
 	await inHand('h', 'Highlight, dim');

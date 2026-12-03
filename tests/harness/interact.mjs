@@ -1290,7 +1290,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 22); // the preview, and 17 settings under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 23); // the preview, 17 settings and the Keys page under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');

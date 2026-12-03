@@ -545,6 +545,22 @@
 			this.vault.on('modify', (f) => {
 				for (const v of this.workspace._markdownViews(f.path)) if (!v._saving) v._external(this.vault.files.get(f.path).data);
 			});
+			// (Obsidian's keymap: on the window, in the capture phase, so before anything else; a
+			// modifier key by itself goes to no scope)
+			const stack = [];
+			this.keymap = {
+				pushScope: (s) => { stack.push(s); },
+				popScope: (s) => { const i = stack.lastIndexOf(s); if (i >= 0) stack.splice(i, 1); },
+			};
+			window.addEventListener('keydown', (evt) => {
+				const top = stack[stack.length - 1];
+				if (!top || ['Shift', 'Control', 'Alt', 'Meta'].includes(evt.key)) return;
+				const modifiers = [evt.altKey && 'Alt', evt.ctrlKey && 'Ctrl', evt.metaKey && 'Meta', evt.shiftKey && 'Shift'].filter(Boolean).sort().join(',');
+				if (top.handleKey(evt, { modifiers, key: evt.key, vkey: evt.code }) === false) {
+					evt.preventDefault();
+					evt.stopPropagation();
+				}
+			}, true);
 		}
 	}
 
@@ -587,10 +603,46 @@
 			this._shown = true;
 			for (const fn of this._cleanups.splice(0)) fn();
 			this.containerEl.replaceChildren();
+			const doc = this.containerEl.ownerDocument;
+			// A sub-page that was opened (Obsidian slides it in over the tab, a back arrow by its
+			// title): shown in the tab's place here, found again by its name among the fresh
+			// definitions each time the tab is drawn.
+			const find = (items) => {
+				for (const d of items ?? []) {
+					if (d.type === 'page' && d.name === this._page) return d;
+					const inner = d.items && find(d.items);
+					if (inner) return inner;
+				}
+				return null;
+			};
+			const page = this._page ? find(defs) : null;
+			if (page) {
+				const back = doc.createElement('div');
+				back.className = 'setting-page-back';
+				back.textContent = '‹ ' + page.name;
+				back.addEventListener('click', () => { this._page = null; this.display(); });
+				this.containerEl.appendChild(back);
+			}
 			const row = (def) => {
 				if (def.type === 'group') {
-					new Setting(this.containerEl).setName(def.heading).setHeading();
+					const head = new Setting(this.containerEl).setName(def.heading ?? '').setHeading();
+					for (const b of def.extraButtons ?? []) head.addExtraButton(b);
 					for (const d of def.items) row(d);
+					return;
+				}
+				if (def.type === 'page') {
+					// an entry: its name, what it is set to, and a click opens it
+					const st = new Setting(this.containerEl).setName(def.name);
+					if (def.desc) st.setDesc(def.desc);
+					const value = typeof def.displayValue === 'function' ? def.displayValue() : def.displayValue;
+					if (value) {
+						const v = doc.createElement('div');
+						v.className = 'setting-item-display-value';
+						v.textContent = value;
+						st.controlEl.appendChild(v);
+					}
+					st.settingEl.classList.add('mod-navigable');
+					st.settingEl.addEventListener('click', () => { this._page = def.name; this.display(); });
 					return;
 				}
 				const st = new Setting(this.containerEl).setName(def.name);
@@ -608,7 +660,7 @@
 					else throw new Error('control type not in the stand-in: ' + c.type);
 				}
 			};
-			for (const d of defs) row(d);
+			for (const d of page ? page.items : defs) row(d);
 		}
 		update() { if (this._shown) this.display(); }
 		hide() {}
@@ -632,11 +684,11 @@
 			const input = this.controlEl.ownerDocument.createElement(tag); if (type) input.type = type; this.controlEl.appendChild(input);
 			let handler = () => {};
 			const api = {
-				inputEl: input, selectEl: input, sliderEl: input, toggleEl: input,
+				inputEl: input, selectEl: input, sliderEl: input, toggleEl: input, buttonEl: input, extraSettingsEl: input,
 				setLimits(min, max, step) { input.min = min; input.max = max; input.step = step; return api; },
 				setValue(v) { if (type === 'checkbox') input.checked = !!v; else input.value = v; return api; },
 				getValue() { return type === 'checkbox' ? input.checked : type === 'range' ? Number(input.value) : input.value; },
-				setDynamicTooltip() { return api; }, setPlaceholder(p) { input.placeholder = p; return api; }, setTooltip() { return api; }, setIcon() { return api; }, setButtonText(t) { input.textContent = t; return api; }, setCta() { input.classList.add('mod-cta'); return api; },
+				setDynamicTooltip() { return api; }, setPlaceholder(p) { input.placeholder = p; return api; }, setTooltip(t) { input.setAttribute('aria-label', t); return api; }, setIcon() { return api; }, setButtonText(t) { input.textContent = t; return api; }, setCta() { input.classList.add('mod-cta'); return api; },
 				addOption(value, label) { const o = input.ownerDocument.createElement('option'); o.value = value; o.textContent = label; input.appendChild(o); return api; },
 				onChange(fn) { handler = fn; return api; }, onClick(fn) { input.addEventListener('click', fn); return api; },
 			};
@@ -692,6 +744,31 @@
 	// (Obsidian's says "tab" for the middle button too)
 	const Keymap = { isModEvent: (e) => !!(e && (e.ctrlKey || e.metaKey || (e instanceof MouseEvent && e.button === 1))) };
 
+	/**
+	 * Key handlers, as Obsidian has them: a key goes to the scope on top of the keymap's stack
+	 * first, before anything on the page hears it (see App: the window, in the capture phase).
+	 * The first handler that fits gets it (null modifiers or key: any); a catch-all that returns
+	 * nothing lets the next try, then the parent. One that returns false takes the key.
+	 */
+	class Scope {
+		constructor(parent) { this.parent = parent ?? null; this.keys = []; }
+		register(modifiers, key, func) {
+			const h = { scope: this, modifiers: modifiers ? modifiers.slice().sort().join(',') : null, key, func };
+			this.keys.push(h);
+			return h;
+		}
+		unregister(h) { const i = this.keys.indexOf(h); if (i >= 0) this.keys.splice(i, 1); }
+		handleKey(evt, info) {
+			for (const h of this.keys) {
+				if (h.modifiers !== null && h.modifiers !== info.modifiers) continue;
+				if (h.key !== null && h.key.toLowerCase() !== info.key.toLowerCase()) continue;
+				const r = h.func(evt, info);
+				if (r !== undefined || h.key !== null || h.modifiers !== null) return r;
+			}
+			return this.parent?.handleKey(evt, info);
+		}
+	}
+
 	class Notice { constructor(message) { Notice.log.push(String(message)); console.log('[notice]', message); } }
 	Notice.log = [];
 
@@ -738,7 +815,7 @@
 
 	window.__obsidian = {
 		App, Plugin, Component, Events, MarkdownRenderChild, MarkdownRenderer, MarkdownView, ItemView, FileView, View, WorkspaceLeaf, Editor,
-		TFile, TFolder, TAbstractFile, Vault, PluginSettingTab, Setting, Notice, Modal, SuggestModal, FuzzySuggestModal, Menu, MenuItem, SecretComponent, requestUrl, BasesView, Keymap,
+		TFile, TFolder, TAbstractFile, Vault, PluginSettingTab, Setting, Notice, Modal, SuggestModal, FuzzySuggestModal, Menu, MenuItem, SecretComponent, requestUrl, BasesView, Keymap, Scope,
 		normalizePath,
 		addIcon: (id, content) => icons.set(id, content),
 		setIcon: () => {}, setTooltip: () => {},

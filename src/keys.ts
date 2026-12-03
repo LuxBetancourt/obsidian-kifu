@@ -1,0 +1,101 @@
+/**
+ * The keys of an unlocked board that has the keyboard: one for each tool, and for some of the
+ * strip's buttons. Each can be given another key in the settings; `keys` there holds only the
+ * ones that differ from these. (The keys that move about the game, Enter, Esc and Delete are
+ * the board's own and cannot be changed.)
+ */
+
+export interface KeyAction {
+	id: string;
+	/** What the key does, as the settings list it. */
+	name: string;
+	/** Its key unless the settings give it another. */
+	key: string;
+}
+
+export const KEY_ACTIONS: readonly KeyAction[] = [
+	{ id: 'play', name: 'Play moves; again: who plays next', key: 'p' },
+	{ id: 'pass', name: 'Pass, for the side to play', key: 'shift+p' },
+	{ id: 'black', name: 'Black stone', key: 'b' },
+	{ id: 'white', name: 'White stone', key: 'w' },
+	{ id: 'TR', name: 'Triangle', key: 't' },
+	{ id: 'SQ', name: 'Square', key: 's' },
+	{ id: 'CR', name: 'Circle', key: 'c' },
+	{ id: 'MA', name: 'Cross', key: 'x' },
+	{ id: 'label', name: 'Letters and numbers; again: the next series', key: 'a' },
+	{ id: 'line', name: 'Line segments and arrows; again: the other', key: 'l' },
+	{ id: 'area', name: 'Highlight; again: dim, territory', key: 'h' },
+	{ id: 'erase', name: 'Eraser', key: 'e' },
+	{ id: 'crop', name: 'Choose the part of the board to show', key: 'r' },
+	{ id: 'correct', name: 'Mark the line through this move as correct', key: '+' },
+	{ id: 'incorrect', name: 'Mark the line through this move as incorrect', key: '-' },
+	{ id: 'figure', name: 'Numbered figure on or off', key: '#' },
+	{ id: 'start', name: 'Open the locked board at this position, or not', key: 'f' },
+];
+
+/**
+ * Is this a key a binding can be: a letter (written lower case, "shift+" before it for the
+ * letter with Shift), or any other single character but a space, as it is typed (a "#" is
+ * Shift and 3 on many keyboards, so Shift is not written for those)?
+ */
+export function validKey(k: unknown): k is string {
+	return typeof k === 'string' && (/^(shift\+)?[a-z]$/.test(k) || (k.length === 1 && k !== ' ' && !/^[A-Z]$/.test(k) && !/\s/.test(k)));
+}
+
+/**
+ * The key pressed, as a binding writes it, or null for one that cannot be bound (a key with
+ * Ctrl, Cmd or Alt, one that names no character, a space, a key typed into an input method).
+ * On a keyboard whose letters are not Latin ones, a letter key counts as the Latin letter
+ * printed on its place (the one a US keyboard has there).
+ */
+export function keyName(ev: KeyboardEvent): string | null {
+	if (ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey || ev.key.length !== 1 || ev.key === ' ') return null;
+	let k = ev.key;
+	if (!/^[a-z]$/i.test(k)) {
+		const code = /^Key([A-Z])$/.exec(ev.code ?? '');
+		if (!code || /[\p{N}\p{P}\p{S}]/u.test(k)) return k;
+		k = code[1];
+	}
+	return (ev.shiftKey ? 'shift+' : '') + k.toLowerCase();
+}
+
+/** How a key is shown: "P", "Shift+P", "#". */
+export function keyLabel(k: string): string {
+	return k.startsWith('shift+') ? `Shift+${k.slice(6).toUpperCase()}` : k.toUpperCase();
+}
+
+/**
+ * The keys in force, from the settings' own ones (by action): each action's key, and the
+ * action of each key. Where two actions came to have one key (the settings file edited by
+ * hand), the first in the list keeps it.
+ */
+export function keyBindings(custom: Record<string, string>): { keyOf: Map<string, string>; actionOf: Map<string, string> } {
+	const keyOf = new Map<string, string>();
+	const actionOf = new Map<string, string>();
+	for (const a of KEY_ACTIONS) {
+		const k = validKey(custom[a.id]) ? custom[a.id] : a.key;
+		keyOf.set(a.id, k);
+		if (!actionOf.has(k)) actionOf.set(k, a.id);
+	}
+	return { keyOf, actionOf };
+}
+
+/**
+ * The settings' own keys once `id` has been given key `k`: an action that had that key
+ * takes the one `id` had (the two change places). Only keys that differ from the usual
+ * ones are kept.
+ */
+export function rebind(custom: Record<string, string>, id: string, k: string): Record<string, string> {
+	const { keyOf, actionOf } = keyBindings(custom);
+	const had = keyOf.get(id);
+	const other = actionOf.get(k);
+	const next = new Map(keyOf);
+	next.set(id, k);
+	if (other && other !== id && had) next.set(other, had);
+	const out: Record<string, string> = {};
+	for (const a of KEY_ACTIONS) {
+		const v = next.get(a.id);
+		if (v && v !== a.key) out[a.id] = v;
+	}
+	return out;
+}

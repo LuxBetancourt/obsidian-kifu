@@ -1,8 +1,9 @@
 /** The settings page. Everything here is a default that a single board can override. */
 
-import { App, PluginSettingTab, SecretComponent, SettingDefinitionItem } from 'obsidian';
+import { App, PluginSettingTab, Scope, SecretComponent, Setting, SettingDefinitionItem } from 'obsidian';
 import type KifuPlugin from './main';
 import { BASE_CELL, DEFAULT_SETTINGS, KifuSettings } from './config';
+import { KEY_ACTIONS, keyBindings, keyLabel, keyName, rebind, validKey } from './keys';
 import { Session } from './session';
 import { ARROW_STYLES, BoardSvg, HIGHLIGHTS } from './ui/boardsvg';
 import { el } from './ui/dom';
@@ -14,7 +15,7 @@ const SAMPLE = 'view: top-right 11x9\n(;SZ[19]AB[pd]AW[nc];B[qf];W[pb];B[qc];W[k
 
 /** Bring stored data back into shape: unknown keys dropped, wrong types replaced by defaults. */
 export function sanitize(data: unknown): KifuSettings {
-	const out: KifuSettings = { ...DEFAULT_SETTINGS };
+	const out: KifuSettings = { ...DEFAULT_SETTINGS, keys: {} };
 	if (!data || typeof data !== 'object') return out;
 	const d = data as Record<string, unknown>;
 	const pick = <K extends keyof KifuSettings>(key: K, ok: (v: unknown) => boolean): void => {
@@ -36,6 +37,15 @@ export function sanitize(data: unknown): KifuSettings {
 	pick('replyDelay', (v) => typeof v === 'number' && v >= 0 && v <= 5000);
 	pick('revealPanel', bool);
 	pick('playedMoves', oneOf('ask', 'discard'));
+	// (only actions there are, with keys that can be; the defaults are not kept)
+	if (d.keys && typeof d.keys === 'object') {
+		const keys: Record<string, string> = {};
+		for (const a of KEY_ACTIONS) {
+			const k = (d.keys as Record<string, unknown>)[a.id];
+			if (validKey(k) && k !== a.key) keys[a.id] = k;
+		}
+		out.keys = keys;
+	}
 	pick('hideAnswers', bool);
 	pick('goproblemsKey', (v) => typeof v === 'string');
 	pick('whatsNew', bool);
@@ -182,6 +192,26 @@ export class KifuSettingTab extends PluginSettingTab {
 						desc: 'When you unlock a board you have played moves on: ask whether to save them as part of its moves, or discard them without asking.',
 						control: { type: 'dropdown', key: 'playedMoves', options: { ask: 'Ask', discard: 'Discard them' } },
 					},
+					{
+						type: 'page',
+						name: 'Keys',
+						desc: 'The keys for the tools while a board is unlocked and has the keyboard.',
+						displayValue: () => (Object.keys(this.#plugin.settings.keys).length ? 'Changed' : ''),
+						items: [
+							{
+								type: 'group',
+								heading: 'Keys on an unlocked board',
+								extraButtons: [
+									(b) =>
+										b
+											.setIcon('rotate-ccw')
+											.setTooltip('Restore the usual keys')
+											.onClick(() => void this.#setKeys({})),
+								],
+								items: KEY_ACTIONS.map((a) => ({ name: a.name, render: (setting: Setting) => this.#keyButton(setting, a.id) })),
+							},
+						],
+					},
 				],
 			},
 			{
@@ -223,6 +253,61 @@ export class KifuSettingTab extends PluginSettingTab {
 		if (!(key in checked) || checked[key as keyof KifuSettings] !== v) return;
 		Object.assign(plugin.settings, checked);
 		this.#redraw?.();
+		await plugin.saveSettings();
+	}
+
+	/**
+	 * A key's button on the Keys page: it shows the key, and once clicked it waits for the next
+	 * key pressed and gives it to this action (an action that had it takes this one's old key).
+	 * Esc, or a click elsewhere, leaves it as it was.
+	 */
+	#keyButton(setting: Setting, id: string): () => void {
+		let stop = (): void => undefined;
+		setting.addButton((b) => {
+			const shown = (): string => keyLabel(keyBindings(this.#plugin.settings.keys).keyOf.get(id) ?? '');
+			b.setButtonText(shown());
+			b.buttonEl.addClass('kifu-key-button');
+			b.onClick(() => {
+				stop();
+				const btn = b.buttonEl;
+				b.setButtonText('Press a key…');
+				btn.addClass('is-listening');
+				// A scope above every other, as Obsidian's own hotkey recorder has: the key goes to
+				// nothing else (Esc does not close the settings, a letter sets off no hotkey).
+				const scope = new Scope();
+				scope.register([], 'Escape', () => {
+					stop();
+					return false;
+				});
+				scope.register(null, null, (ev) => {
+					const k = keyName(ev);
+					// (a key that names no character, or one with Ctrl, Cmd or Alt: still waiting)
+					if (k) {
+						stop();
+						void this.#setKeys(rebind(this.#plugin.settings.keys, id, k));
+					}
+					return false;
+				});
+				this.app.keymap.pushScope(scope);
+				stop = () => {
+					this.app.keymap.popScope(scope);
+					btn.removeEventListener('blur', stop);
+					btn.removeClass('is-listening');
+					b.setButtonText(shown());
+					stop = () => undefined;
+				};
+				btn.addEventListener('blur', stop);
+			});
+		});
+		return () => stop();
+	}
+
+	/** The settings' own keys changed: written, and the page drawn again (the keys of every action, "Changed" or not). */
+	async #setKeys(keys: Record<string, string>): Promise<void> {
+		const plugin = this.#plugin;
+		await plugin.settingsLoaded();
+		plugin.settings.keys = keys;
+		this.update();
 		await plugin.saveSettings();
 	}
 

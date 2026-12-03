@@ -137,7 +137,7 @@ for (const [engine, type] of [['webkit', webkit], ['chromium', chromium]]) {
 		await scenario(`${engine}, iPad (gen 7): a finger draws an arrow on an unlocked board, and the note does not scroll`, { device: devices['iPad (gen 7)'], files: { 'P.md': long }, autosave: 100, panes: [{ path: 'P.md', mode: 'source' }] }, async (page) => {
 			await sleep(100);
 			await lockBtn(page).tap();
-			await tool(page, 'Arrow or line').tap();
+			await tool(page, 'Line segment or arrow').tap();
 			const scrolled = () => page.evaluate(() => Math.max(...[document.scrollingElement, ...document.querySelectorAll('*')].map((e) => e.scrollTop)));
 			const before = await scrolled();
 			const a = await pointXY(page, 0, 'pe');

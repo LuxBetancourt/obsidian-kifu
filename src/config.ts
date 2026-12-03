@@ -31,6 +31,8 @@ export interface KifuSettings {
 	revealPanel: boolean;
 	/** Moves played on a locked board, when it is unlocked: ask whether to keep them, or discard them without asking. */
 	playedMoves: 'ask' | 'discard';
+	/** The keys of an unlocked board given other keys than the usual ones, by action (see keys.ts). */
+	keys: Record<string, string>;
 	/** While a problem is locked, the panel shows only the moves played, not the saved answers. */
 	hideAnswers: boolean;
 	/** The name of the secret (in Obsidian's secret storage) holding a goproblems.com API token; '' for none. */
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: KifuSettings = {
 	replyDelay: 350,
 	revealPanel: true,
 	playedMoves: 'ask',
+	keys: {},
 	hideAnswers: true,
 	goproblemsKey: '',
 	whatsNew: true,
