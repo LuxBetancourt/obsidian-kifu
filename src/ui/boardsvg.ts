@@ -477,13 +477,23 @@ export class BoardSvg {
 		this.lineHead.setAttribute('stroke-width', (lw / 2).toFixed(1));
 
 		// The move just played: a thin ring just inside its stone, in the ink that shows on it,
-		// under whatever is written there (a number, a label, a mark).
-		if (m.last >= 0 && m.grid[m.last]) {
-			const x = m.last % w;
-			const y = Math.floor(m.last / w);
+		// under whatever is written there (a number, a label, a mark). Inside a stone's outline
+		// (a white stone's; a black stone's on a dark theme's colors) it runs a hair from it, and
+		// the two lines blur into one patchy line: the space between them is filled in the
+		// outline's ink, under the ring, so that they make one band. (Where the outline does not
+		// show, neither does the fill: styles.css.)
+		if (m.last >= 0 && m.grid[m.last] && inView(m.last % w, Math.floor(m.last / w))) {
+			const cx = (m.last % w) * U + HALF;
+			const cy = Math.floor(m.last / w) * U + HALF;
 			const cls = `kifu-last ${on(m.last)}`;
 			const width = ring.toFixed(1);
-			if (inView(x, y)) want.push({ key: `c${m.last} ${cls} ${width}`, make: () => svgNode(doc, 'circle', { cx: x * U + HALF, cy: y * U + HALF, r: LAST_R, class: cls, 'stroke-width': width }) });
+			// (from the middle of the ring to the middle of the outline: a white stone's is drawn
+			// just inside its edge, a black stone's on it)
+			const side = m.grid[m.last] === 2 ? 'w' : 'b';
+			const edge = side === 'w' ? rw : R;
+			const fill = (edge - LAST_R).toFixed(1);
+			want.push({ key: `e${m.last} ${side} ${fill}`, make: () => svgNode(doc, 'circle', { cx, cy, r: +((edge + LAST_R) / 2).toFixed(2), class: `kifu-last-edge is-${side}`, 'stroke-width': fill }) });
+			want.push({ key: `c${m.last} ${cls} ${width}`, make: () => svgNode(doc, 'circle', { cx, cy, r: LAST_R, class: cls, 'stroke-width': width }) });
 		}
 		m.marks.forEach((kind, i) => {
 			const x = i % w;

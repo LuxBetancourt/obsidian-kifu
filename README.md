@@ -43,7 +43,7 @@ What a locked board shows:
 - a **problem** shows its starting position;
 - any other board shows the **last position of its main line** — so a sequence you drew with the play tool looks the way you left it;
 - a `numbers:` line turns that into a numbered figure, and a `move:` line picks another position (`move: 0` is the start). The ⚑ tool writes that line for you.
-- the stone of the move just played has a thin ring just inside it, numbered or not, as it does while you play or step through (the **Last move** setting turns that off, `last: off` for one board).
+- the stone of the move just played has a thin ring just inside it (on a white stone, ring and outline make one heavier band), numbered or not, as it does while you play or step through (the **Last move** setting turns that off, `last: off` for one board).
 
 ## Editing
 

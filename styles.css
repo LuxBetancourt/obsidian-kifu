@@ -114,6 +114,10 @@ body .kifu-panel button.kifu-btn[hidden] {
 	stroke-width: 4;
 }
 
+.theme-dark .kifu-theme .kifu-last-edge.is-b {
+	stroke: var(--kifu-ink);
+}
+
 .kifu-text,
 .kifu-coord {
 	font-family: var(--kifu-font);
@@ -305,6 +309,18 @@ body .kifu-panel button.kifu-btn[hidden] {
 
 .kifu-last.kifu-on-w {
 	stroke: var(--kifu-on-white);
+}
+
+/* (under the ring: the space between it and the stone's outline, in the outline's ink, so that
+   the two make one band rather than two lines a hair apart; a black stone has an outline only
+   in a dark theme's colors, just below) */
+.kifu-last-edge {
+	fill: none;
+	stroke: var(--kifu-ink);
+}
+
+.kifu-last-edge.is-b {
+	stroke: none;
 }
 
 .kifu-ghost {

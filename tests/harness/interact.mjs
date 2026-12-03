@@ -1322,6 +1322,97 @@ await scenario('the last move: a ring round its stone, numbered or not, at rest 
 	assert.deepEqual(await notices(page), []);
 });
 
+/* The ring inside a stone's outline (a white stone's; a black stone's in a dark theme's colors) ran
+   a hair from it, and the two lines blurred into one patchy line. The space between them is filled
+   in the outline's ink, under the ring: one band. Where a stone has no outline, the fill does not
+   show either. Checked in the drawing, and in the pixels between the two lines. */
+await scenario("the last move's ring and a stone's outline make one band, not two lines a hair apart", {
+	files: {
+		'L.md': ['', 'style: theme\n'].flatMap((look) => ['(;GM[1]SZ[5];B[bb];W[cc])', '(;GM[1]SZ[5];W[bb];B[cc])'].map((g) => '```kifu\nscale: 400%\n' + look + g + '\n```')).join('\n\n') + '\n',
+	},
+	panes: [{ path: 'L.md', mode: 'preview' }], height: 2400, scale: 2,
+}, async (page) => {
+	// each board's fill: under the ring or not, where it starts and ends, its color and the outline's
+	const fills = () => page.evaluate(() => [...document.querySelectorAll('.kifu-svg')].map((svg) => {
+		const ring = svg.querySelector('.kifu-last');
+		const fill = svg.querySelector('.kifu-last-edge');
+		const white = fill.classList.contains('is-w');
+		const stones = svg.querySelector(white ? '.kifu-w' : '.kifu-b');
+		const r = +fill.getAttribute('r');
+		const half = +fill.getAttribute('stroke-width') / 2;
+		return {
+			under: (fill.compareDocumentPosition(ring) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+			// (from the ring's middle to the outline's: a white stone's is drawn inside its edge, 47.5)
+			from: +(r - half).toFixed(1),
+			to: +(r + half).toFixed(1),
+			outline: white ? +stones.getAttribute('d').match(/a([\d.]+) /)[1] : 47.5,
+			color: getComputedStyle(fill).stroke,
+			outlineColor: getComputedStyle(stones).stroke,
+		};
+	}));
+	// the lightest and darkest pixels round the ring, halfway between it and the stone's outline
+	const between = async (i) => {
+		const shot = (await page.locator('.kifu-svg').nth(i).screenshot()).toString('base64');
+		return page.evaluate(async ([i, shot]) => {
+			const svg = document.querySelectorAll('.kifu-svg')[i];
+			const ring = svg.querySelector('.kifu-last');
+			const fill = svg.querySelector('.kifu-last-edge');
+			const mid = +fill.getAttribute('r');
+			const cx = +ring.getAttribute('cx');
+			const cy = +ring.getAttribute('cy');
+			const m = ring.getScreenCTM();
+			const box = svg.getBoundingClientRect();
+			const img = new Image();
+			img.src = 'data:image/png;base64,' + shot;
+			await img.decode();
+			const c = document.createElement('canvas');
+			c.width = img.width;
+			c.height = img.height;
+			const g = c.getContext('2d');
+			g.drawImage(img, 0, 0);
+			const seen = [];
+			for (let k = 0; k < 48; k++) {
+				const a = (k / 48) * 2 * Math.PI;
+				const ux = cx + mid * Math.cos(a);
+				const uy = cy + mid * Math.sin(a);
+				const px = g.getImageData(Math.floor((m.a * ux + m.c * uy + m.e - box.left) * devicePixelRatio), Math.floor((m.b * ux + m.d * uy + m.f - box.top) * devicePixelRatio), 1, 1).data;
+				seen.push((px[0] + px[1] + px[2]) / 3);
+			}
+			return [Math.round(Math.min(...seen)), Math.round(Math.max(...seen))];
+		}, [i, shot]);
+	};
+	await sleep(300);
+	const ink = 'rgb(0, 0, 0)';
+	let f = await fills();
+	// white stones: the fill from the ring's middle to the outline's, in the outline's ink, under the ring
+	for (const i of [0, 2]) {
+		assert.equal(f[i].under, true);
+		assert.equal(f[i].from, 40);
+		assert.equal(f[i].to, f[i].outline);
+		assert.equal(f[i].color, f[i].outlineColor);
+	}
+	assert.equal(f[0].color, ink);
+	// black stones have no outline here, and their fill does not show
+	for (const i of [1, 3]) {
+		assert.equal(f[i].outlineColor, 'none');
+		assert.equal(f[i].color, 'none');
+	}
+	// between the ring and the outline of the white stone, nothing but ink
+	assert.ok((await between(0))[1] < 60, String(await between(0)));
+	// a dark theme: a black stone of the theme's colors has an outline, light, and its fill is the same
+	await page.evaluate(() => document.body.classList.replace('theme-light', 'theme-dark'));
+	await sleep(100);
+	f = await fills();
+	assert.notEqual(f[3].outlineColor, 'none');
+	assert.equal(f[3].color, f[3].outlineColor);
+	assert.equal(f[3].under, true);
+	assert.deepEqual([f[3].from, f[3].to], [40, 47.5]);
+	assert.ok((await between(3))[0] > 150, String(await between(3)));
+	// (and a white stone's, its outline the stone's own color there, shows nothing new)
+	assert.equal(f[2].color, f[2].outlineColor);
+	assert.deepEqual(await notices(page), []);
+});
+
 await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[ee])\n```\n\nline\n' }, panes: [{ path: 'S.md', mode: 'source' }] }, async (page) => {
 	const tab = await page.evaluate(() => {
 		const t = window.harness.app._settingTabs[0];
