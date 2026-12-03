@@ -1922,6 +1922,27 @@ export class Session {
 		return true;
 	}
 
+	/**
+	 * The file this board shows in a tab of its own (`fileView`) was renamed or moved, to `to`:
+	 * the board goes on with it there just as it was (the move it is at, undo and redo, an edit
+	 * still to be written). Reading and writing go by the new path, and the "sgf:" line names
+	 * it, in the steps kept for undo and redo too. (Boards in notes follow their "sgf:" lines,
+	 * which are rewritten for them: see `relink`.)
+	 */
+	fileViewMoved(to: string): void {
+		const from = this.fileRef;
+		const ref = (value: string): string | null => (value === from ? to : null);
+		const mend = (lines: string[]): string[] => lines.map((line) => relinkOptionLine(line, ref));
+		this.header = mend(this.header);
+		this.body = mend(this.body.split('\n')).join('\n');
+		for (const s of [...this.undoStack, ...this.redoStack]) s.header = mend(s.header);
+		if (this.opts.sgf === from) this.opts.sgf = to;
+		this.fileRef = to;
+		this.filePath = to;
+		this.notePath = to;
+		this.link = to;
+	}
+
 	/** Can the current variation move up a place? */
 	get canPromote(): boolean {
 		for (let n = this.cur; n.parent; n = n.parent) if (n.parent.children.indexOf(n) > 0) return true;

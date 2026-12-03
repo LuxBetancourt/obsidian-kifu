@@ -20,6 +20,8 @@ export class SgfView extends FileView {
 	#plugin: KifuPlugin;
 	/** What is shown for the file now; unloaded when another file (or game) takes its place. */
 	#shown: Component | null = null;
+	/** Its board, and the board's session. */
+	#board: { s: Session; view: BoardView } | null = null;
 	#game = 1;
 
 	constructor(leaf: WorkspaceLeaf, plugin: KifuPlugin) {
@@ -54,9 +56,28 @@ export class SgfView extends FileView {
 		await Promise.resolve();
 	}
 
+	/**
+	 * Its file was renamed or moved (in the file explorer, or in the tab's title): the board
+	 * goes on with it there, just as it was. (It went by the old path before: its next edit
+	 * found no file, was refused, and the board gave way to "can't find the SGF file".)
+	 */
+	async onRename(file: TFile): Promise<void> {
+		await super.onRename(file);
+		const board = this.#board;
+		if (file !== this.file || !board) return;
+		board.s.fileViewMoved(file.path);
+		board.view.source = this.#body(file);
+	}
+
+	/** The block text its board is drawn from: no block has it, it only says which file and game. */
+	#body(file: TFile): string {
+		return `sgf: ${file.path}\nscale: fit` + (this.#game > 1 ? `\ngame: ${this.#game}` : '');
+	}
+
 	#clear(): void {
 		if (this.#shown) this.removeChild(this.#shown);
 		this.#shown = null;
+		this.#board = null;
 		this.contentEl.empty();
 	}
 
@@ -87,7 +108,7 @@ export class SgfView extends FileView {
 		}
 
 		const host = el.createDiv({ cls: 'kifu-sgf-board' });
-		const body = `sgf: ${file.path}\nscale: fit` + (this.#game > 1 ? `\ngame: ${this.#game}` : '');
+		const body = this.#body(file);
 		const s = new Session(plugin, file.path, body);
 		// (no block: the board belongs to no note, and the move tree panel takes it as it is)
 		s.link = file.path;
@@ -105,6 +126,7 @@ export class SgfView extends FileView {
 		const view = new BoardView(host, plugin, ctx, body);
 		shown.addChild(view);
 		view.attach(s);
+		this.#board = { s, view };
 		await loadGame(this.app, s);
 		s.emit();
 		// The move tree panel follows the board of the tab that has the focus, without its

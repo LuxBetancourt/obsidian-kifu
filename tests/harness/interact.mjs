@@ -1857,6 +1857,62 @@ await scenario('an SGF file of several games opened by itself: a picker, and onl
 	assert.equal(await text(page, 'c.sgf'), '(;GM[1]SZ[9]AB[aa])\n(;GM[1]SZ[9]AB[bb][cc]AW[gg])\n(;GM[1]SZ[9]AB[dd][ee][ff])\n');
 });
 
+/* An SGF file renamed while it is open in its tab (as the user did: "New SGF", the game info
+   filled in, the file renamed, then the first stone): the board still went by the file's old
+   name, so that stone found no file to go into, was refused, and the board gave way to "can't
+   find the SGF file". It goes on with the file under its new name now, as it was. */
+await scenario('an SGF file renamed while open in its tab: its board goes on with it', {
+	files: { 'N.md': 'text\n' }, panes: [], autosave: 100, data: { boardSize: 9 },
+}, async (page) => {
+	await page.evaluate(async () => {
+		const O = window.__obsidian;
+		const m = new O.Menu();
+		window.harness.app.workspace.trigger('file-menu', m, new O.TFolder('Games'), 'file-explorer-context-menu');
+		m.items[0].click(new MouseEvent('click'));
+		await new Promise((r) => setTimeout(r, 300));
+	});
+	assert.equal(await text(page, 'Games/Untitled.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[9])\n');
+	// the game info filled in
+	await page.evaluate(() => window.harness.plugin.showPanel(true));
+	await toggleLock(page);
+	await page.locator('.kifu-p-game .kifu-btn[aria-label^="Game info"]').click();
+	const form = page.locator('.modal-content.kifu-game-info');
+	await form.locator('input[data-prop="PB"]').fill('Harrison');
+	await form.locator('input[data-prop="PW"]').fill('Lux');
+	await form.locator('button', { hasText: 'Save' }).click();
+	await sleep(500);
+	assert.equal(await text(page, 'Games/Untitled.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[9]PB[Harrison]PW[Lux])\n');
+	// renamed (in the file explorer, or in the tab's title)
+	const rename = (from, to) => page.evaluate(([from, to]) => {
+		const v = window.harness.app.vault;
+		v._rename(v.getAbstractFileByPath(from), to);
+	}, [from, to]);
+	await rename('Games/Untitled.sgf', 'Games/Harrison vs Lux.sgf');
+	await sleep(100);
+	// (the tab's title: the header above its content)
+	assert.equal(await page.evaluate(() => document.querySelector('.kifu-sgf-view').closest('.view-content').previousElementSibling.textContent), 'Harrison vs Lux');
+	// the first stone goes into the file under its new name; the board stays, and nothing is said
+	const said = () => page.evaluate(() => [...document.querySelectorAll('.kifu-msg')].filter((m) => !m.hidden).map((m) => m.textContent));
+	await clickPoint(page, 0, 'cc');
+	await sleep(500);
+	assert.deepEqual(await said(), []);
+	assert.equal(await text(page, 'Games/Harrison vs Lux.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[9]PB[Harrison]PW[Lux];B[cc])\n');
+	assert.deepEqual(await stones(page), { black: 1, white: 0 });
+	assert.deepEqual(await notices(page), []);
+	// moved to another folder: the same, and an undo is written there too
+	await rename('Games/Harrison vs Lux.sgf', 'Archive/Harrison vs Lux.sgf');
+	await sleep(100);
+	await clickPoint(page, 0, 'gg');
+	await sleep(500);
+	assert.equal(await text(page, 'Archive/Harrison vs Lux.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[9]PB[Harrison]PW[Lux];B[cc];W[gg])\n');
+	await page.keyboard.press('Control+z');
+	await sleep(500);
+	assert.equal(await text(page, 'Archive/Harrison vs Lux.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[9]PB[Harrison]PW[Lux];B[cc])\n');
+	assert.deepEqual(await said(), []);
+	assert.deepEqual(await isEditing(page), [true]);
+	assert.deepEqual(await notices(page), []);
+});
+
 /* A link to a goproblems.com time trial: a timed session, not a problem. Nothing to fetch;
    a line in the board's place says what it is, instead of Obsidian's broken image. */
 await scenario('an embedded link to a goproblems.com time trial shows what it is, in the board\'s place', {

@@ -411,7 +411,7 @@ The drawing is plain SVG coloured by CSS variables, so a snippet can restyle it:
 - A block whose SGF is not closed properly (a missing `)`) is shown but cannot be edited, so that nothing after it gets swallowed. A `game:` line asking for a game the block does not have shows a message instead of a board.
 - Changing only an option (the crop, the figure switch) leaves the SGF text exactly as you wrote it. Changing the game writes that game out afresh: properties the plugin does not understand are kept, line breaks are its own.
 - An SGF file that is not UTF-8 is displayed using its `CA` charset.
-- Links inside code blocks are not tracked by Obsidian, so renaming an `.sgf` file does not update `sgf:` lines. Moving it to another folder is fine as long as the name stays unique.
+- Obsidian does not reach into code blocks, so the plugin itself makes `sgf:` lines and links in comments follow a file that is renamed or moved, and only while **Settings → Files and links → Automatically update internal links** is on. With it off they keep the old name, as Obsidian's own links do.
 - A board in a Canvas text card can be viewed and played, not edited.
 
 ## Status

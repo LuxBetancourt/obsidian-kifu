@@ -130,8 +130,8 @@ function noHover(win: Window): boolean {
 // plain property could silently shadow something the app keeps there.
 export class BoardView extends MarkdownRenderChild implements SessionView {
 	session: Session | null = null;
-	/** The block text this board was drawn from. */
-	readonly source: string;
+	/** The block text this board was drawn from. (An SGF file's own tab puts the file's new name in it when the file is renamed.) */
+	source: string;
 	#plugin: KifuPlugin;
 	#ctx: MarkdownPostProcessorContext;
 	#root: HTMLElement;

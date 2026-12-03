@@ -365,6 +365,9 @@
 	/** A view of one file (what a plugin registers for a file type of its own). */
 	class FileView extends ItemView {
 		constructor(leaf) { super(leaf); this.file = null; this.allowNoFile = false; }
+		// (as Obsidian: a file view hears of every rename in the vault, and puts its title right when it is its file)
+		onload() { super.onload(); this.registerEvent(this.app.vault.on('rename', (f, old) => void this.onRename(f, old))); }
+		async onRename(file) { if (file === this.file) this._header.textContent = this.getDisplayText(); }
 		async onLoadFile() {} async onUnloadFile() {}
 		/** (what Obsidian does when the view is given a file) */
 		async _setFile(file) {
