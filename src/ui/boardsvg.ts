@@ -7,6 +7,7 @@
 import type { Model } from '../session';
 import { Rect, pointName, starPoints } from '../options';
 import { clear, svg, svgNode } from './dom';
+import { t } from '../i18n';
 
 /** Drawing units per line spacing. */
 const U = 100;
@@ -234,7 +235,7 @@ export class BoardSvg {
 	private overKeys: string[] = [];
 
 	constructor(parent: HTMLElement) {
-		this.el = svg(parent, 'svg', { class: 'kifu-svg', role: 'img', 'aria-label': 'Go board' });
+		this.el = svg(parent, 'svg', { class: 'kifu-svg', role: 'img', 'aria-label': t('Go board') });
 		const defs = svg(this.el, 'defs');
 		// (stripes rising to the right, as wide as the space between them, the same in every cell
 		// so that a region reads as one)

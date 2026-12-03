@@ -12,6 +12,7 @@
  */
 
 import { ImportError } from './importing';
+import { t } from './i18n';
 import { SgfNode, getText, parseSgf, serializeSgf, setText } from './sgf';
 
 export interface SenseisTarget {
@@ -48,7 +49,7 @@ export function senseisTarget(text: string): SenseisTarget | null {
 }
 
 /** The page's own address, as the site writes it. */
-export const senseisPage = (t: SenseisTarget): string => t.url + (t.diagram > 1 ? `#${t.diagram}` : '');
+export const senseisPage = (target: SenseisTarget): string => target.url + (target.diagram > 1 ? `#${target.diagram}` : '');
 
 /**
  * The diagrams a page holds, in order: the address of each one's SGF file. Read from the
@@ -85,13 +86,17 @@ function decodeEntities(s: string): string {
  * Where on a page a diagram's SGF file is: the file's address, from the page's HTML, or an
  * error saying what the page has not got.
  */
-export function senseisDiagramUrl(t: SenseisTarget, status: number, html: string): string {
-	if (status === 404) throw new ImportError(`Sensei's Library has no page ${t.page}.`);
-	if (status !== 200) throw new ImportError(`Sensei's Library answered ${status} for ${t.url}.`);
+export function senseisDiagramUrl(target: SenseisTarget, status: number, html: string): string {
+	if (status === 404) throw new ImportError(t("Sensei's Library has no page {page}.", { page: target.page }));
+	if (status !== 200) throw new ImportError(t("Sensei's Library answered {status} for {url}.", { status, url: target.url }));
 	const files = senseisDiagrams(html);
-	if (!files.length) throw new ImportError(`the page ${t.page} on Sensei's Library has no diagram.`);
-	const file = files[t.diagram - 1];
-	if (!file) throw new ImportError(`the page ${t.page} on Sensei's Library has ${files.length} diagram${files.length === 1 ? '' : 's'}, not ${t.diagram}.`);
+	if (!files.length) throw new ImportError(t("the page {page} on Sensei's Library has no diagram.", { page: target.page }));
+	const file = files[target.diagram - 1];
+	if (!file) throw new ImportError(
+			files.length === 1
+				? t("the page {page} on Sensei's Library has 1 diagram, not {n}.", { page: target.page, n: target.diagram })
+				: t("the page {page} on Sensei's Library has {count} diagrams, not {n}.", { page: target.page, count: files.length, n: target.diagram }),
+		);
 	return file;
 }
 
@@ -103,7 +108,7 @@ export function senseisDiagramUrl(t: SenseisTarget, status: number, html: string
  */
 export function tidySenseisSgf(sgf: string, page: string): string {
 	const root = parseSgf(sgf)[0];
-	if (!root) throw new ImportError(`${page} is not an SGF file.`);
+	if (!root) throw new ImportError(t('{url} is not an SGF file.', { url: page }));
 	const c = getText(root, 'C');
 	const caption = c.replace(/^Diagram from \S+\s*/i, '').trim();
 	setText(root, 'C', caption);

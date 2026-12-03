@@ -7,6 +7,7 @@ import { KEY_ACTIONS, keyBindings, keyLabel, keyName, rebind, validKey } from '.
 import { Session } from './session';
 import { ARROW_STYLES, BoardSvg, HIGHLIGHTS } from './ui/boardsvg';
 import { el } from './ui/dom';
+import { LANGUAGES, obsidianLanguage, setLanguage, t } from './i18n';
 
 // A classic (star point, knight's approach; then knight's answer, slide, 3-3, extension),
 // as a position with four moves played on it, so that the numbering has something to show;
@@ -23,6 +24,7 @@ export function sanitize(data: unknown): KifuSettings {
 	};
 	const bool = (v: unknown) => typeof v === 'boolean';
 	const oneOf = (...opts: unknown[]) => (v: unknown) => opts.includes(v);
+	pick('language', (v) => v === 'auto' || LANGUAGES.some(([c]) => c === v));
 	pick('scale', (v) => typeof v === 'number' && v >= 0.25 && v <= 4);
 	pick('style', oneOf('paper', 'theme'));
 	pick('coords', bool);
@@ -72,107 +74,114 @@ export class KifuSettingTab extends PluginSettingTab {
 	 * nothing: the settings themselves are read when the page is first shown.
 	 */
 	getSettingDefinitions(): SettingDefinitionItem[] {
+		// (Obsidian's own language, as far as there is a translation into it)
+		const obsidians = LANGUAGES.find(([c]) => c === obsidianLanguage())?.[1] ?? 'English';
 		return [
 			{
-				name: 'Preview',
-				desc: 'A board drawn with the settings below.',
+				name: t('Language'),
+				desc: t("The language of Kifu's buttons, menus, messages and settings. All but English are AI translations, and may have mistakes."),
+				control: { type: 'dropdown', key: 'language', options: { auto: t('Same as Obsidian ({language})', { language: obsidians }), ...Object.fromEntries(LANGUAGES) } },
+			},
+			{
+				name: t('Preview'),
+				desc: t('A board drawn with the settings below.'),
 				searchable: false,
 				render: (setting) => this.#sample(setting.controlEl),
 			},
 			{
-				name: 'Board scale',
-				desc: 'How big boards are drawn, in percent. One board can differ with a line such as "scale: 80%".',
+				name: t('Board scale'),
+				desc: t('How big boards are drawn, in percent. One board can differ with a line such as "scale: 80%".'),
 				control: { type: 'slider', key: 'scale', min: 50, max: 250, step: 5 },
 			},
 			{
-				name: 'Colors',
-				desc: 'Black ink on white paper like a book, or the colors of your theme. Per board: "style: paper" or "style: theme".',
-				control: { type: 'dropdown', key: 'style', options: { paper: 'White paper', theme: 'Follow the theme' } },
+				name: t('Colors'),
+				desc: t('Black ink on white paper like a book, or the colors of your theme. Per board: "style: paper" or "style: theme".'),
+				control: { type: 'dropdown', key: 'style', options: { paper: t('White paper'), theme: t('Follow the theme') } },
 			},
 			{
-				name: 'Highlighted points',
-				desc: 'How points marked with the highlight tool (SGF "SL") look. Per board: "highlight: grey", "highlight: stripes", "highlight: stripes-border", "highlight: stripes-animated", "highlight: stripes-border-animated" or "highlight: square".',
+				name: t('Highlighted points'),
+				desc: t('How points marked with the highlight tool (SGF "SL") look. Per board: "highlight: grey", "highlight: stripes", "highlight: stripes-border", "highlight: stripes-animated", "highlight: stripes-border-animated" or "highlight: square".'),
 				control: {
 					type: 'dropdown',
 					key: 'highlight',
 					options: {
-						grey: 'Light grey',
-						stripes: 'Diagonal stripes',
-						'stripes-border': 'Diagonal stripes with a border',
-						'stripes-animated': 'Animated stripes',
-						'stripes-border-animated': 'Animated stripes with a border',
-						square: 'Small square',
+						grey: t('Light grey'),
+						stripes: t('Diagonal stripes'),
+						'stripes-border': t('Diagonal stripes with a border'),
+						'stripes-animated': t('Animated stripes'),
+						'stripes-border-animated': t('Animated stripes with a border'),
+						square: t('Small square'),
 					},
 				},
 			},
 			{
-				name: 'Arrows',
-				desc: 'How arrows drawn with the arrow tool (SGF "AR") look. Per board: "arrows: filled", "arrows: open" or "arrows: double".',
-				control: { type: 'dropdown', key: 'arrows', options: { filled: 'Filled head', open: 'Open head', double: 'Double line' } },
+				name: t('Arrows'),
+				desc: t('How arrows drawn with the arrow tool (SGF "AR") look. Per board: "arrows: filled", "arrows: open" or "arrows: double".'),
+				control: { type: 'dropdown', key: 'arrows', options: { filled: t('Filled head'), open: t('Open head'), double: t('Double line') } },
 			},
 			{
-				name: 'Part of the board shown',
-				desc: 'Crop to where the stones are, or always show the whole board. Per board: "view: top-right", "view: full", and so on.',
-				control: { type: 'dropdown', key: 'view', options: { auto: 'Crop to the stones', full: 'Whole board' } },
+				name: t('Part of the board shown'),
+				desc: t('Crop to where the stones are, or always show the whole board. Per board: "view: top-right", "view: full", and so on.'),
+				control: { type: 'dropdown', key: 'view', options: { auto: t('Crop to the stones'), full: t('Whole board') } },
 			},
 			{
-				name: 'Coordinates',
-				desc: 'Letters and numbers along the edge. Per board: "coords: on" or "coords: off".',
+				name: t('Coordinates'),
+				desc: t('Letters and numbers along the edge. Per board: "coords: on" or "coords: off".'),
 				control: { type: 'toggle', key: 'coords' },
 			},
 			{
-				name: 'Last move',
-				desc: 'A thin ring round the stone of the move just played, numbered or not, on a board at rest too. Per board: "last: off".',
+				name: t('Last move'),
+				desc: t('A thin ring round the stone of the move just played, numbered or not, on a board at rest too. Per board: "last: off".'),
 				control: { type: 'toggle', key: 'lastMove' },
 			},
 			{
-				name: 'Alignment',
-				desc: 'Where a board sits in the note. Per board: "align: left".',
-				control: { type: 'dropdown', key: 'align', options: { center: 'Center', left: 'Left', right: 'Right' } },
+				name: t('Alignment'),
+				desc: t('Where a board sits in the note. Per board: "align: left".'),
+				control: { type: 'dropdown', key: 'align', options: { center: t('Center'), left: t('Left'), right: t('Right') } },
 			},
 			{
-				name: 'New board size',
-				desc: 'Size of a board that has nothing on it yet. Per board: "size: 13" or "size: 13x9".',
+				name: t('New board size'),
+				desc: t('Size of a board that has nothing on it yet. Per board: "size: 13" or "size: 13x9".'),
 				control: { type: 'dropdown', key: 'boardSize', options: { '19': '19 × 19', '13': '13 × 13', '9': '9 × 9' } },
 			},
 			{
 				type: 'group',
-				heading: 'Playing a position out',
+				heading: t('Playing a position out'),
 				items: [
 					{
-						name: 'Number the moves you play',
-						desc: 'Stones played on a locked board are numbered from 1. Per board: "numbers: on" or "numbers: off".',
+						name: t('Number the moves you play'),
+						desc: t('Stones played on a locked board are numbered from 1. Per board: "numbers: on" or "numbers: off".'),
 						control: { type: 'toggle', key: 'numberPlayed' },
 					},
 					{
-						name: 'Show comments under the board',
-						desc: 'The comment saved with the current move. It is always shown in the move tree panel. Per board: "comments: off".',
+						name: t('Show comments under the board'),
+						desc: t('The comment saved with the current move. It is always shown in the move tree panel. Per board: "comments: off".'),
 						control: { type: 'toggle', key: 'showComments' },
 					},
 					{
-						name: 'Replies',
-						desc: 'When a saved line has more than one answer to your move: always play the first, or pick one at random.',
-						control: { type: 'dropdown', key: 'reply', options: { first: 'First saved answer', random: 'Random' } },
+						name: t('Replies'),
+						desc: t('When a saved line has more than one answer to your move: always play the first, or pick one at random.'),
+						control: { type: 'dropdown', key: 'reply', options: { first: t('First saved answer'), random: t('Random') } },
 					},
 					{
-						name: 'Reply delay',
-						desc: 'Pause before the answer is played, in milliseconds.',
+						name: t('Reply delay'),
+						desc: t('Pause before the answer is played, in milliseconds.'),
 						control: { type: 'slider', key: 'replyDelay', min: 0, max: 1500, step: 50 },
 					},
 					{
-						name: 'Keep answers out of the move tree',
-						desc: 'While a problem is locked, the panel shows only the moves played so far. Its eye button shows the saved lines.',
+						name: t('Keep answers out of the move tree'),
+						desc: t('While a problem is locked, the panel shows only the moves played so far. Its eye button shows the saved lines.'),
 						control: { type: 'toggle', key: 'hideAnswers' },
 					},
 				],
 			},
 			{
 				type: 'group',
-				heading: 'Importing from goproblems.com',
+				heading: t('Importing from goproblems.com'),
 				items: [
 					{
-						name: 'API token',
-						desc: "Not needed for public problems. With a token from your goproblems.com account, problems that are not public can be imported too. It is kept in Obsidian's secret storage, not with these settings.",
+						name: t('API token'),
+						desc: t("Not needed for public problems. With a token from your goproblems.com account, problems that are not public can be imported too. It is kept in Obsidian's secret storage, not with these settings."),
 						render: (setting) => {
 							setting.addComponent((el) =>
 								new SecretComponent(this.app, el).setValue(this.#plugin.settings.goproblemsKey).onChange(async (name) => {
@@ -187,40 +196,40 @@ export class KifuSettingTab extends PluginSettingTab {
 			},
 			{
 				type: 'group',
-				heading: 'Editing',
+				heading: t('Editing'),
 				items: [
 					{
-						name: 'Where the move tree opens',
-						desc: 'In the right or the left sidebar, or in a pane of its own beside the note.',
-						control: { type: 'dropdown', key: 'treePlace', options: { right: 'Right sidebar', left: 'Left sidebar', main: 'Beside the note' } },
+						name: t('Where the move tree opens'),
+						desc: t('In the right or the left sidebar, or in a pane of its own beside the note.'),
+						control: { type: 'dropdown', key: 'treePlace', options: { right: t('Right sidebar'), left: t('Left sidebar'), main: t('Beside the note') } },
 					},
 					{
-						name: 'Open the move tree when a board is unlocked',
-						desc: 'Brings the panel forward, where comments are written. Locking the board again, or closing its note, puts back what was there before.',
+						name: t('Open the move tree when a board is unlocked'),
+						desc: t('Brings the panel forward, where comments are written. Locking the board again, or closing its note, puts back what was there before.'),
 						control: { type: 'toggle', key: 'revealPanel' },
 					},
 					{
-						name: 'Moves played on a locked board',
-						desc: 'When you unlock a board you have played moves on: ask whether to save them as part of its moves, or discard them without asking.',
-						control: { type: 'dropdown', key: 'playedMoves', options: { ask: 'Ask', discard: 'Discard them' } },
+						name: t('Moves played on a locked board'),
+						desc: t('When you unlock a board you have played moves on: ask whether to save them as part of its moves, or discard them without asking.'),
+						control: { type: 'dropdown', key: 'playedMoves', options: { ask: t('Ask'), discard: t('Discard them') } },
 					},
 					{
 						type: 'page',
-						name: 'Keys',
-						desc: 'The keys for the tools while a board is unlocked and has the keyboard.',
-						displayValue: () => (Object.keys(this.#plugin.settings.keys).length ? 'Changed' : ''),
+						name: t('Keys'),
+						desc: t('The keys for the tools while a board is unlocked and has the keyboard.'),
+						displayValue: () => (Object.keys(this.#plugin.settings.keys).length ? t('Changed') : ''),
 						items: [
 							{
 								type: 'group',
-								heading: 'Keys on an unlocked board',
+								heading: t('Keys on an unlocked board'),
 								extraButtons: [
 									(b) =>
 										b
 											.setIcon('rotate-ccw')
-											.setTooltip('Restore the usual keys')
+											.setTooltip(t('Restore the usual keys'))
 											.onClick(() => void this.#setKeys({})),
 								],
-								items: KEY_ACTIONS.map((a) => ({ name: a.name, render: (setting: Setting) => this.#keyButton(setting, a.id) })),
+								items: KEY_ACTIONS.map((a) => ({ name: t(a.name), render: (setting: Setting) => this.#keyButton(setting, a.id) })),
 							},
 						],
 					},
@@ -228,11 +237,11 @@ export class KifuSettingTab extends PluginSettingTab {
 			},
 			{
 				type: 'group',
-				heading: 'Updates',
+				heading: t('Updates'),
 				items: [
 					{
-						name: "Show what's new after an update",
-						desc: 'Once after each update, a window with the new features and a short animation of each. The animations are loaded from the plugin\'s page on GitHub when the window opens.',
+						name: t("Show what's new after an update"),
+						desc: t('Once after each update, a window with the new features and a short animation of each. The animations are loaded from the plugin\'s page on GitHub when the window opens.'),
 						control: { type: 'toggle', key: 'whatsNew' },
 					},
 				],
@@ -264,6 +273,12 @@ export class KifuSettingTab extends PluginSettingTab {
 		// a value that does not fit (or a key we do not have) leaves the settings as they were
 		if (!(key in checked) || checked[key as keyof KifuSettings] !== v) return;
 		Object.assign(plugin.settings, checked);
+		if (key === 'language') {
+			setLanguage(plugin.settings.language);
+			// (the page in the new language; and the panel and the boards' buttons)
+			this.update();
+			plugin.languageChanged();
+		}
 		this.#redraw?.();
 		if (key === 'treePlace') void plugin.panelMoved();
 		await plugin.saveSettings();
@@ -283,7 +298,7 @@ export class KifuSettingTab extends PluginSettingTab {
 			b.onClick(() => {
 				stop();
 				const btn = b.buttonEl;
-				b.setButtonText('Press a key…');
+				b.setButtonText(t('Press a key…'));
 				btn.addClass('is-listening');
 				// A scope above every other, as Obsidian's own hotkey recorder has: the key goes to
 				// nothing else (Esc does not close the settings, a letter sets off no hotkey).

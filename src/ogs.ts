@@ -5,6 +5,7 @@
  */
 
 import { Fetched, ImportError } from './importing';
+import { t } from './i18n';
 import { SgfNode, escapeText, eachNode, getText, newNode, parseSgf, serializeSgf, setText, xy2pt } from './sgf';
 
 export type OgsKind = 'game' | 'review' | 'puzzle';
@@ -31,17 +32,19 @@ export function ogsTarget(input: string, kind: OgsKind): OgsTarget | null {
 	return { kind: what.startsWith('game') ? 'game' : what === 'puzzle' ? 'puzzle' : 'review', id: parseInt(m[2]) };
 }
 
-export const ogsPage = (t: OgsTarget): string => `${SITE}${t.kind}/${t.id}`;
+export const ogsPage = (target: OgsTarget): string => `${SITE}${target.kind}/${target.id}`;
 
-export const ogsApi = (t: OgsTarget): string =>
-	t.kind === 'puzzle' ? `${API}puzzles/${t.id}` : `${API}${t.kind === 'game' ? 'games' : 'reviews'}/${t.id}/sgf`;
+export const ogsApi = (target: OgsTarget): string =>
+	target.kind === 'puzzle' ? `${API}puzzles/${target.id}` : `${API}${target.kind === 'game' ? 'games' : 'reviews'}/${target.id}/sgf`;
 
-const named = (t: OgsTarget): string => `${t.kind === 'game' ? 'game' : t.kind === 'review' ? 'review' : 'puzzle'} ${t.id}`;
+/** What a target is called in a message ("game 123"). */
+export const ogsName = (target: OgsTarget): string =>
+	target.kind === 'game' ? t('game {id}', { id: target.id }) : target.kind === 'review' ? t('review {id}', { id: target.id }) : t('puzzle {id}', { id: target.id });
 
 /** The refusals every kind shares. */
-function checkStatus(t: OgsTarget, status: number): void {
-	if (status === 404 || status === 401 || status === 403) throw new ImportError(`OGS has no ${named(t)}, or it is not public.`);
-	if (status !== 200) throw new ImportError(`OGS answered ${status} for ${named(t)}.`);
+function checkStatus(target: OgsTarget, status: number): void {
+	if (status === 404 || status === 401 || status === 403) throw new ImportError(t('OGS has no {what}, or it is not public.', { what: ogsName(target) }));
+	if (status !== 200) throw new ImportError(t('OGS answered {status} for {what}.', { status, what: ogsName(target) }));
 }
 
 /**
@@ -58,7 +61,7 @@ const plain = (s: string): string =>
  * deeper is written as the plain sequence it is, chat lines that OGS could not write
  * ("someone: [object Object]") are left out, and the page it came from is the source.
  */
-export function tidyGame(sgf: string, t: OgsTarget): string {
+export function tidyGame(sgf: string, target: OgsTarget): string {
 	const root = parseSgf(sgf)[0];
 	if (!root) throw new Error('no SGF');
 	eachNode(root, (n) => {
@@ -66,19 +69,19 @@ export function tidyGame(sgf: string, t: OgsTarget): string {
 		if (!c.includes('[object Object]')) return;
 		setText(n, 'C', c.split('\n').filter((line) => !line.includes('[object Object]')).join('\n').trim());
 	});
-	setText(root, 'SO', ogsPage(t));
+	setText(root, 'SO', ogsPage(target));
 	return serializeSgf(root);
 }
 
 /** What OGS answered for a game or review: SGF text. */
-export function readOgsGame(t: OgsTarget, status: number, text: string): Fetched {
-	checkStatus(t, status);
-	if (!text.includes('(;')) throw new ImportError(`OGS sent no game for ${named(t)}.`);
+export function readOgsGame(target: OgsTarget, status: number, text: string): Fetched {
+	checkStatus(target, status);
+	if (!text.includes('(;')) throw new ImportError(t('OGS sent no game for {what}.', { what: ogsName(target) }));
 	let sgf: string;
 	try {
-		sgf = tidyGame(text, t);
+		sgf = tidyGame(text, target);
 	} catch {
-		throw new ImportError(`the SGF of ${named(t)} could not be read.`);
+		throw new ImportError(t('the SGF of {what} could not be read.', { what: ogsName(target) }));
 	}
 	const root = parseSgf(sgf)[0];
 	const who = (name: string, rank: string): string => {
@@ -107,7 +110,7 @@ interface PuzzleNode {
 const MARK: Record<string, string> = { triangle: 'TR', square: 'SQ', circle: 'CR', cross: 'MA' };
 
 /** Turn an OGS puzzle (the `puzzle` part of what the API sends) into an SGF problem. */
-export function puzzleToSgf(p: Record<string, unknown>, t: OgsTarget, name: string): string {
+export function puzzleToSgf(p: Record<string, unknown>, target: OgsTarget, name: string): string {
 	const w = Number(p.width) || 19;
 	const h = Number(p.height) || w;
 	const root = newNode(null, { GM: ['1'], FF: ['4'], SZ: [w === h ? String(w) : `${w}:${h}`] });
@@ -121,7 +124,7 @@ export function puzzleToSgf(p: Record<string, unknown>, t: OgsTarget, name: stri
 	const first = String(p.initial_player).toLowerCase() === 'white' ? 'W' : 'B';
 	root.props.PL = [first];
 	if (name) setText(root, 'GN', name);
-	setText(root, 'SO', ogsPage(t));
+	setText(root, 'SO', ogsPage(target));
 	const desc = typeof p.puzzle_description === 'string' ? plain(p.puzzle_description) : '';
 	if (desc) setText(root, 'C', desc);
 
@@ -159,8 +162,8 @@ export function puzzleToSgf(p: Record<string, unknown>, t: OgsTarget, name: stri
 }
 
 /** What OGS answered for a puzzle: JSON (`json`: a getter, as it throws on what is not JSON). */
-export function readOgsPuzzle(t: OgsTarget, status: number, json: () => unknown): Fetched {
-	checkStatus(t, status);
+export function readOgsPuzzle(target: OgsTarget, status: number, json: () => unknown): Fetched {
+	checkStatus(target, status);
 	let data: Record<string, unknown> | null = null;
 	try {
 		data = json() as Record<string, unknown>;
@@ -168,13 +171,13 @@ export function readOgsPuzzle(t: OgsTarget, status: number, json: () => unknown)
 		// (handled below)
 	}
 	const puzzle = data?.puzzle as Record<string, unknown> | undefined;
-	if (!data || !puzzle || typeof puzzle.move_tree !== 'object') throw new ImportError(`OGS sent no puzzle for ${named(t)}.`);
+	if (!data || !puzzle || typeof puzzle.move_tree !== 'object') throw new ImportError(t('OGS sent no puzzle for {what}.', { what: ogsName(target) }));
 	const name = typeof data.name === 'string' ? data.name : typeof puzzle.name === 'string' ? puzzle.name : '';
-	const sgf = puzzleToSgf(puzzle, t, name);
+	const sgf = puzzleToSgf(puzzle, target, name);
 	const kind = typeof puzzle.puzzle_type === 'string' ? puzzle.puzzle_type.replace(/_/g, ' ') : '';
 	const owner = (data.owner as { username?: string } | undefined)?.username;
 	return {
 		sgf,
-		about: [name, kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : '', owner ? `by ${owner}` : ''].filter(Boolean).join(', '),
+		about: [name, kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : '', owner ? t('by {name}', { name: owner }) : ''].filter(Boolean).join(', '),
 	};
 }

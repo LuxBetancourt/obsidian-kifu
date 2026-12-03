@@ -13,6 +13,7 @@ import { findGames } from './sgf';
 import { decodeSgf } from './sgflink';
 import { loadGame, refreshGame, saveSession } from './store';
 import { BoardView } from './ui/boardview';
+import { t } from './i18n';
 
 export const SGF_VIEW = 'kifu-sgf';
 
@@ -39,7 +40,7 @@ export class SgfView extends FileView {
 	}
 
 	getDisplayText(): string {
-		return this.file?.basename ?? 'SGF file';
+		return this.file?.basename ?? t('SGF file');
 	}
 
 	canAcceptExtension(ext: string): boolean {
@@ -98,8 +99,8 @@ export class SgfView extends FileView {
 		if (this.#shown !== shown) return;
 		if (games > 1) {
 			const bar = el.createDiv({ cls: 'kifu-sgf-games' });
-			const pick = bar.createEl('select', { cls: 'dropdown', attr: { 'aria-label': 'Game' } });
-			for (let n = 1; n <= games; n++) pick.createEl('option', { text: `Game ${n} of ${games}`, attr: { value: String(n) } });
+			const pick = bar.createEl('select', { cls: 'dropdown', attr: { 'aria-label': t('Game') } });
+			for (let n = 1; n <= games; n++) pick.createEl('option', { text: t('Game {n} of {count}', { n, count: games }), attr: { value: String(n) } });
 			pick.value = String(this.#game);
 			pick.addEventListener('change', () => {
 				this.#game = parseInt(pick.value) || 1;

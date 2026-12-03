@@ -1,5 +1,6 @@
 node_modules/
 main.js
+src/i18n-packed.ts
 release/
 tests/out/
 *.log

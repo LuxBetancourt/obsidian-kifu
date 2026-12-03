@@ -30,6 +30,8 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outfile: 'main.js',
 	minify: prod,
+	// (the translations as they are, not as \u escapes: a smaller file, and quicker to load)
+	charset: 'utf8',
 });
 
 if (prod) {

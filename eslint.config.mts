@@ -3,7 +3,7 @@ import globals from 'globals';
 import { globalIgnores, defineConfig } from 'eslint/config';
 
 export default defineConfig(
-	globalIgnores(['node_modules', '.test-build', 'release', 'tests', 'esbuild.config.mjs', 'run-tests.mjs', 'pack.mjs', 'main.js', 'package.json', 'package-lock.json', 'tsconfig.json', 'versions.json']),
+	globalIgnores(['node_modules', '.test-build', 'release', 'tests', 'esbuild.config.mjs', 'run-tests.mjs', 'pack.mjs', 'i18n.mjs', 'i18n', 'main.js', 'package.json', 'package-lock.json', 'tsconfig.json', 'versions.json']),
 	{
 		languageOptions: {
 			globals: { ...globals.browser },

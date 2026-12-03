@@ -3,6 +3,10 @@ import esbuild from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, mkdirSync } from 'node:fs';
 
+// (the texts in src/ gathered and their translations packed first: tests/i18n.test.ts checks them)
+const gathered = spawnSync(process.execPath, ['i18n.mjs'], { stdio: 'inherit' });
+if (gathered.status) process.exit(gathered.status);
+
 const out = '.test-build';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);

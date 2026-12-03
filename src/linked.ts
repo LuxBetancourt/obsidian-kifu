@@ -16,6 +16,7 @@ import { SenseisTarget, senseisPage, senseisTarget } from './senseis';
 import { ServerTarget, serverTarget } from './servers';
 import { BoardView } from './ui/boardview';
 import { composeBlock, moveFragment, parseBlock, setOption } from './options';
+import { t } from './i18n';
 
 export type LinkTarget =
 	| { site: 'ogs'; ogs: OgsTarget; url: string }
@@ -149,26 +150,27 @@ export class LinkedBoard extends MarkdownRenderChild {
 
 	onload(): void {
 		this.containerEl.addClass('kifu-linked');
-		const msg = this.containerEl.createDiv({ cls: 'kifu-linked-msg', text: `Kifu: fetching ${this.#target.url}…` });
-		void this.#show(msg);
+		const note = this.containerEl.createDiv({ cls: 'kifu-linked-msg', text: 'Kifu: ' + t('fetching {url}…', { url: this.#target.url }) });
+		void this.#show(note);
 	}
 
-	async #show(msg: HTMLElement): Promise<void> {
-		const t = this.#target;
+	async #show(note: HTMLElement): Promise<void> {
+		const target = this.#target;
 		try {
 			await this.#plugin.settingsLoaded();
-			let body = await this.#plugin.fetchLinked(t);
-			if (t.site === 'sgf' && t.move) {
+			let body = await this.#plugin.fetchLinked(target);
+			if (target.site === 'sgf' && target.move) {
 				const b = parseBlock(body);
-				body = composeBlock(setOption(b.header, 'move', t.move), b.rest, null, null);
+				body = composeBlock(setOption(b.header, 'move', target.move), b.rest, null, null);
 			}
 			if (this.#gone) return;
-			msg.remove();
-			mountDetached(this, this.containerEl, this.#plugin, this.#notePath, body, t.url, `this board is drawn from ${t.url}. To edit it, import it instead (right-click, then Kifu).`, this.#ctx);
+			note.remove();
+			const why = t('this board is drawn from {url}. To edit it, import it instead (right-click, then Kifu).', { url: target.url });
+			mountDetached(this, this.containerEl, this.#plugin, this.#notePath, body, target.url, why, this.#ctx);
 		} catch (e) {
 			if (this.#gone) return;
-			msg.setText(`Kifu: ${e instanceof ImportError ? e.message : `could not draw ${t.url}.`}`);
-			msg.addClass('is-error');
+			note.setText('Kifu: ' + (e instanceof ImportError ? e.message : t('could not draw {url}.', { url: target.url })));
+			note.addClass('is-error');
 			if (!(e instanceof ImportError)) console.error('Kifu: board from a link', e);
 		}
 	}

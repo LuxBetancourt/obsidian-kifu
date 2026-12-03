@@ -8,6 +8,7 @@ import { Menu, MenuItem } from 'obsidian';
 import type { KifuSettings } from '../config';
 import { parseBool, parseScale } from '../options';
 import type { Session } from '../session';
+import { msg, t } from '../i18n';
 
 interface LookOption {
 	/** The option line's name. */
@@ -23,8 +24,8 @@ interface LookOption {
 }
 
 const onOff: [string, string][] = [
-	['on', 'On'],
-	['off', 'Off'],
+	['on', msg('On')],
+	['off', msg('Off')],
 ];
 const readBool = (v: string): string | null => {
 	const b = parseBool(v.trim());
@@ -36,53 +37,59 @@ const oneOf =
 		const w = v.trim().toLowerCase().replace(/^gray$/, 'grey').replace(/\s+/g, '-');
 		return choices.some(([c]) => c === w) ? w : null;
 	};
-const SCALES: [string, string][] = [...['50%', '75%', '100%', '125%', '150%', '200%'].map((p): [string, string] => [p, p]), ['fit', 'As wide as the note']];
+const SCALES: [string, string][] = [...['50%', '75%', '100%', '125%', '150%', '200%'].map((p): [string, string] => [p, p]), ['fit', msg('As wide as the note')]];
 const percent = (n: number): string => `${Math.round(n * 100)}%`;
 
 const HIGHLIGHT_CHOICES: [string, string][] = [
-	['grey', 'Light grey'],
-	['stripes', 'Diagonal stripes'],
-	['stripes-border', 'Diagonal stripes with a border'],
-	['stripes-animated', 'Animated stripes'],
-	['stripes-border-animated', 'Animated stripes with a border'],
-	['square', 'Small square'],
+	['grey', msg('Light grey')],
+	['stripes', msg('Diagonal stripes')],
+	['stripes-border', msg('Diagonal stripes with a border')],
+	['stripes-animated', msg('Animated stripes')],
+	['stripes-border-animated', msg('Animated stripes with a border')],
+	['square', msg('Small square')],
 ];
 const ARROW_CHOICES: [string, string][] = [
-	['filled', 'Filled head'],
-	['open', 'Open head'],
-	['double', 'Double line'],
+	['filled', msg('Filled head')],
+	['open', msg('Open head')],
+	['double', msg('Double line')],
 ];
 const STYLE_CHOICES: [string, string][] = [
-	['paper', 'White paper'],
-	['theme', 'Follow the theme'],
+	['paper', msg('White paper')],
+	['theme', msg('Follow the theme')],
 ];
 const ALIGN_CHOICES: [string, string][] = [
-	['left', 'Left'],
-	['center', 'Center'],
-	['right', 'Right'],
+	['left', msg('Left')],
+	['center', msg('Center')],
+	['right', msg('Right')],
 ];
 
 /** The options, in the menu's order. */
 export const LOOKS: LookOption[] = [
-	{ key: 'coords', name: 'Coordinates', choices: onOff, usual: (s) => (s.coords ? 'on' : 'off'), read: readBool },
+	{ key: 'coords', name: msg('Coordinates'), choices: onOff, usual: (s) => (s.coords ? 'on' : 'off'), read: readBool },
 	{
 		key: 'scale',
-		name: 'Size',
+		name: msg('Size'),
 		choices: SCALES,
 		usual: (s) => percent(s.scale),
 		read: (v) => (/^fit$/i.test(v.trim()) ? 'fit' : ((n) => (n === null ? null : percent(n)))(parseScale(v))),
 	},
-	{ key: 'style', name: 'Colors', choices: STYLE_CHOICES, usual: (s) => s.style, read: oneOf(STYLE_CHOICES) },
-	{ key: 'align', name: 'Alignment', choices: ALIGN_CHOICES, usual: (s) => s.align, read: oneOf(ALIGN_CHOICES) },
-	{ key: 'last', name: 'Ring on the last move', choices: onOff, usual: (s) => (s.lastMove ? 'on' : 'off'), read: readBool },
-	{ key: 'comments', name: 'Comments under the board', choices: onOff, usual: (s) => (s.showComments ? 'on' : 'off'), read: readBool },
-	{ key: 'highlight', name: 'Highlighted points', choices: HIGHLIGHT_CHOICES, usual: (s) => s.highlight, read: oneOf(HIGHLIGHT_CHOICES) },
-	{ key: 'arrows', name: 'Arrows', choices: ARROW_CHOICES, usual: (s) => s.arrows, read: oneOf(ARROW_CHOICES) },
+	{ key: 'style', name: msg('Colors'), choices: STYLE_CHOICES, usual: (s) => s.style, read: oneOf(STYLE_CHOICES) },
+	{ key: 'align', name: msg('Alignment'), choices: ALIGN_CHOICES, usual: (s) => s.align, read: oneOf(ALIGN_CHOICES) },
+	{ key: 'last', name: msg('Ring on the last move'), choices: onOff, usual: (s) => (s.lastMove ? 'on' : 'off'), read: readBool },
+	{ key: 'comments', name: msg('Comments under the board'), choices: onOff, usual: (s) => (s.showComments ? 'on' : 'off'), read: readBool },
+	{ key: 'highlight', name: msg('Highlighted points'), choices: HIGHLIGHT_CHOICES, usual: (s) => s.highlight, read: oneOf(HIGHLIGHT_CHOICES) },
+	{ key: 'arrows', name: msg('Arrows'), choices: ARROW_CHOICES, usual: (s) => s.arrows, read: oneOf(ARROW_CHOICES) },
 ];
 
 /** What a value is called in the menu (one not in the list: as written). */
 function labelOf(o: LookOption, v: string): string {
-	return o.choices.find(([c]) => c === v)?.[1] ?? v;
+	const c = o.choices.find(([w]) => w === v);
+	return c ? t(c[1]) : v;
+}
+
+/** A menu item's title: the option, and a value of it. */
+function titled(o: LookOption, value: string): string {
+	return t('{option}: {value}', { option: t(o.name), value });
 }
 
 /**
@@ -94,8 +101,9 @@ export function addLookItems(menu: Menu, s: Session, set: KifuSettings, section:
 	for (const o of LOOKS) {
 		const written = s.opts[o.key];
 		const own = written === undefined ? null : (o.read(written) ?? written.trim());
-		const values: [string | null, string][] = [[null, `As in the settings (${labelOf(o, o.usual(set))})`]];
-		for (const [v, label] of o.choices) values.push([v, label]);
+		const usual = labelOf(o, o.usual(set));
+		const values: [string | null, string][] = [[null, t('As in the settings ({value})', { value: usual })]];
+		for (const [v, label] of o.choices) values.push([v, t(label)]);
 		// (a value of the board's own that the list has not got: shown, checked, all the same)
 		if (own !== null && !o.choices.some(([c]) => c === own)) values.push([written ?? own, labelOf(o, own)]);
 		const fill = (i: MenuItem, [v, label]: [string | null, string], title: string): void => {
@@ -109,13 +117,13 @@ export function addLookItems(menu: Menu, s: Session, set: KifuSettings, section:
 		menu.addItem((item) => {
 			const sub = (item as MenuItem & { setSubmenu?: () => Menu }).setSubmenu?.();
 			if (sub) {
-				item.setTitle(`${o.name}: ${own === null ? 'as in the settings' : labelOf(o, own)}`).setSection(section);
+				item.setTitle(titled(o, own === null ? t('as in the settings') : labelOf(o, own))).setSection(section);
 				for (const v of values) sub.addItem((i) => fill(i, v, v[1]));
 				return;
 			}
 			const [first, ...others] = values;
-			fill(item.setSection(section), first, `${o.name}: ${first[1].replace(/^As/, 'as')}`);
-			for (const v of others) menu.addItem((i) => fill(i.setSection(section), v, `${o.name}: ${v[1]}`));
+			fill(item.setSection(section), first, titled(o, t('as in the settings ({value})', { value: usual })));
+			for (const v of others) menu.addItem((i) => fill(i.setSection(section), v, titled(o, v[1])));
 		});
 	}
 }

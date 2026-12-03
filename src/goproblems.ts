@@ -5,6 +5,7 @@
  */
 
 import { Fetched, ImportError } from './importing';
+import { t } from './i18n';
 import { eachNode, getText, parseSgf, serializeSgf, setText } from './sgf';
 
 export { ImportError };
@@ -58,8 +59,12 @@ export function sessionKind(href: string): string | null {
 
 /** Why such a link is drawn as a line and not a board. */
 export function sessionMessage(kind: string): string {
-	const what = kind === 'leaderboard' ? 'a leaderboard' : `a ${kind}, a session that serves one problem after another`;
-	return `this is a goproblems.com ${kind}: ${what}, not a problem. Its number is the session's, so there is no problem to show here. To keep a problem from it, open the problem on the site and embed the link to its own page (goproblems.com/problems/…).`;
+	return kind === 'leaderboard'
+		? t("this is a goproblems.com leaderboard: a leaderboard, not a problem. Its number is the session's, so there is no problem to show here. To keep a problem from it, open the problem on the site and embed the link to its own page (goproblems.com/problems/…).")
+		: t(
+				"this is a goproblems.com {kind}: a {kind}, a session that serves one problem after another, not a problem. Its number is the session's, so there is no problem to show here. To keep a problem from it, open the problem on the site and embed the link to its own page (goproblems.com/problems/…).",
+				{ kind },
+			);
 }
 
 /**
@@ -97,27 +102,29 @@ export const problemApi = (id: number): string => API + id;
  * throws on what is not JSON). `withKey`: an API token was sent.
  */
 export function readProblem(id: number, status: number, json: () => unknown, withKey: boolean): Fetched {
-	if (status === 404) throw new ImportError(`goproblems.com has no problem ${id}.`);
+	if (status === 404) throw new ImportError(t('goproblems.com has no problem {id}.', { id }));
 	if (status === 401 || status === 403) {
-		throw new ImportError(withKey ? `goproblems.com refused the API token for problem ${id}.` : `problem ${id} is not public. An API token (in the settings) may let it in.`);
+		throw new ImportError(
+			withKey ? t('goproblems.com refused the API token for problem {id}.', { id }) : t('problem {id} is not public. An API token (in the settings) may let it in.', { id }),
+		);
 	}
-	if (status !== 200) throw new ImportError(`goproblems.com answered ${status} for problem ${id}.`);
+	if (status !== 200) throw new ImportError(t('goproblems.com answered {status} for problem {id}.', { status, id }));
 	let data: Record<string, unknown> | null = null;
 	try {
 		data = json() as Record<string, unknown>;
 	} catch {
 		// (handled below)
 	}
-	if (!data || typeof data.sgf !== 'string' || !data.sgf.includes('(')) throw new ImportError(`problem ${id} came without its SGF.`);
+	if (!data || typeof data.sgf !== 'string' || !data.sgf.includes('(')) throw new ImportError(t('problem {id} came without its SGF.', { id }));
 	let sgf: string;
 	try {
 		sgf = tidyProblem(data.sgf, id);
 	} catch {
-		throw new ImportError(`the SGF of problem ${id} could not be read.`);
+		throw new ImportError(t('the SGF of problem {id} could not be read.', { id }));
 	}
 	const rank = data.rank as { value?: number; unit?: string } | undefined;
 	const author = (data.author as { name?: string } | undefined)?.name;
-	const about = [label(data.genre), rank?.value && rank.unit ? `${rank.value} ${rank.unit}` : '', author ? `by ${author}` : '']
+	const about = [label(data.genre), rank?.value && rank.unit ? `${rank.value} ${rank.unit}` : '', author ? t('by {name}', { name: author }) : '']
 		.filter(Boolean)
 		.join(', ');
 	return { sgf, about };

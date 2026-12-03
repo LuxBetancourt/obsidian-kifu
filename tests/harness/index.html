@@ -80,10 +80,13 @@ input[type='text'] { height: 30px; }
 			this.PluginClass = module.exports.default ?? module.exports;
 		},
 		/** Start "Obsidian": a vault, the plugin, and some open panes. */
-		async boot({ files = {}, panes = [], data = null, asyncRender = false, lagReading = false, reuse = 'pool', autosave = 2000, editorChange = true, saveDelay = 400, version = '0.0.0', newsDelay = 1e8, notebookNavigator = null } = {}) {
+		async boot({ files = {}, panes = [], data = null, asyncRender = false, lagReading = false, reuse = 'pool', autosave = 2000, editorChange = true, saveDelay = 400, version = '0.0.0', newsDelay = 1e8, notebookNavigator = null, language = null, local = {} } = {}) {
 			const app = new O.App({ main: document.getElementById('main'), right: document.getElementById('right'), left: document.getElementById('left') });
 			app._asyncRender = asyncRender; app._lagReading = lagReading; app._reuse = reuse; app._autosave = autosave; app._editorChange = editorChange;
 			for (const [path, text] of Object.entries(files)) app.vault._add(path, text);
+			// Obsidian's language (getLanguage), and what this device keeps in the vault's local storage
+			O._language = language;
+			for (const [key, value] of Object.entries(local)) app.saveLocalStorage(key, value);
 			// Notebook Navigator, which draws its folder menus itself and lets plugins add to them
 			// through its API (`notebookNavigator: 'late'`: the API is there a moment after the layout is ready)
 			if (notebookNavigator) {

@@ -5,9 +5,10 @@ import { BLOCK_LANG, HANDBACK } from './config';
 import { FoundBlock, LineRange, Located, Missing, Note, Place, alike, blockOn, bodyLines, follow, locate, normalize, readNote, reading, replaceBody } from './blocks';
 import type { Session, SessionView } from './session';
 import { findGames, isClosed } from './sgf';
+import { msg, t } from './i18n';
 
-const NOT_UTF8 = 'this SGF file is not saved as UTF-8, so it can be viewed but not edited here.';
-const CUT_SHORT = 'this game has no closing parenthesis in its SGF file, so it can be viewed but not edited here.';
+const NOT_UTF8 = msg('this SGF file is not saved as UTF-8, so it can be viewed but not edited here.');
+const CUT_SHORT = msg('this game has no closing parenthesis in its SGF file, so it can be viewed but not edited here.');
 
 /**
  * Find the SGF file a block points at: a wikilink, a file name, or a path from
@@ -48,17 +49,21 @@ async function readFileGame(app: App, file: TFile, s: Session): Promise<{ game: 
 				// unknown charset: show what we have
 			}
 		}
-		readOnly = NOT_UTF8;
+		readOnly = t(NOT_UTF8);
 	}
 	const games = findGames(text);
-	if (!games.length) throw new Error(`"${file.path}" has no game in it.`);
+	if (!games.length) throw new Error(t('"{file}" has no game in it.', { file: file.path }));
 	const n = s.gameNumber();
 	if (!(n >= 1 && n <= games.length)) {
-		throw new Error(`"${file.path}" holds ${games.length} game${games.length === 1 ? '' : 's'}; there is no game ${s.opts.game ?? ''}.`);
+		throw new Error(
+			games.length === 1
+				? t('"{file}" holds 1 game; there is no game {game}.', { file: file.path, game: s.opts.game ?? '' })
+				: t('"{file}" holds {count} games; there is no game {game}.', { file: file.path, count: games.length, game: s.opts.game ?? '' }),
+		);
 	}
 	const game = text.slice(games[n - 1][0], games[n - 1][1]);
 	// (a file that was cut short: writing "the game" back would swallow whatever follows it)
-	if (!readOnly && !isClosed(game)) readOnly = CUT_SHORT;
+	if (!readOnly && !isClosed(game)) readOnly = t(CUT_SHORT);
 	return { game, readOnly };
 }
 
@@ -66,7 +71,7 @@ async function readFileGame(app: App, file: TFile, s: Session): Promise<{ game: 
 export async function loadGame(app: App, s: Session): Promise<void> {
 	const file = resolveSgf(app, s.fileRef ?? '', s.notePath);
 	if (!file) {
-		s.error = `can't find the SGF file "${s.fileRef ?? ''}".`;
+		s.error = t(`can't find the SGF file "{file}".`, { file: s.fileRef ?? '' });
 		return;
 	}
 	s.filePath = file.path;
@@ -576,11 +581,12 @@ function tell(s: Session, message: string): void {
 }
 
 const BLOCK_PROBLEM: Record<Missing | 'nonote', string> = {
-	missing: "Kifu: this board's block was changed or removed in the note while the board was being edited, so this edit was not saved.",
-	ambiguous:
-		'Kifu: this note has several boards with the same text, and where this one is shown there is no telling which of them it is, so this edit was not saved. Give one of them a caption line in the note to tell them apart, then make the edit again.',
-	unsure: 'Kifu: the note changed while this board was being edited, and it is no longer certain which block the board belongs to, so this edit was not saved.',
-	nonote: 'Kifu: the note this board belongs to is gone, so this edit was not saved.',
+	missing: msg("this board's block was changed or removed in the note while the board was being edited, so this edit was not saved."),
+	ambiguous: msg(
+		'this note has several boards with the same text, and where this one is shown there is no telling which of them it is, so this edit was not saved. Give one of them a caption line in the note to tell them apart, then make the edit again.',
+	),
+	unsure: msg('the note changed while this board was being edited, and it is no longer certain which block the board belongs to, so this edit was not saved.'),
+	nonote: msg('the note this board belongs to is gone, so this edit was not saved.'),
 };
 
 /** How often a write that failed is tried again before the edit is given up, and how long each try waits. */
@@ -595,7 +601,7 @@ export type Outcome = 'ok' | 'busy' | 'refused' | 'failed';
  * changed, a block that merely reads the same is all that could turn up). The session
  * is finished, and its boards go back to showing what they were drawn from.
  */
-function refused(s: Session, why: Missing | 'nonote', hooks: SaveHooks, message = BLOCK_PROBLEM[why]): Outcome {
+function refused(s: Session, why: Missing | 'nonote', hooks: SaveHooks, message = 'Kifu: ' + t(BLOCK_PROBLEM[why])): Outcome {
 	tell(s, message);
 	s.dirtyTree = false;
 	s.dirtyHeader = false;
@@ -607,22 +613,33 @@ function refused(s: Session, why: Missing | 'nonote', hooks: SaveHooks, message 
 }
 
 /** The note or the SGF file could not be written. That may pass: the edit is kept and tried again. */
-function failed(s: Session, what: string): Outcome {
+function failed(s: Session, what: 'file' | 'note'): Outcome {
 	const tries = s.failures++;
 	if (tries >= RETRY_WAITS.length && s.views.size === 0) {
 		// (nobody is looking at it and it will not go through: enough)
 		s.dirtyTree = false;
 		s.dirtyHeader = false;
 		s.gone = true;
-		tell(s, `Kifu: ${what} still could not be written. The edit that was waiting for it is lost.`);
+		tell(
+			s,
+			'Kifu: ' +
+				(what === 'file'
+					? t('the SGF file still could not be written. The edit that was waiting for it is lost.')
+					: t('the note still could not be written. The edit that was waiting for it is lost.')),
+		);
 		return 'refused';
 	}
 	if (tries === 0) {
 		tell(
 			s,
-			s.views.size > 0
-				? `Kifu: ${what} could not be written, so this edit is not saved yet. It is still on the board, and saving will be tried again.`
-				: `Kifu: ${what} could not be written, so an edit is not saved yet. Saving will be tried again.`,
+			'Kifu: ' +
+				(s.views.size > 0
+					? what === 'file'
+						? t('the SGF file could not be written, so this edit is not saved yet. It is still on the board, and saving will be tried again.')
+						: t('the note could not be written, so this edit is not saved yet. It is still on the board, and saving will be tried again.')
+					: what === 'file'
+						? t('the SGF file could not be written, so an edit is not saved yet. Saving will be tried again.')
+						: t('the note could not be written, so an edit is not saved yet. Saving will be tried again.')),
 		);
 	}
 	return 'failed';
@@ -650,23 +667,23 @@ export async function saveSession(app: App, s: Session, hooks: SaveHooks): Promi
 						// Someone else changed the file. Theirs wins: show what is on disk now.
 						s.dirtyTree = false;
 						if (await within(refreshGame(app, s, true), WRITE_LIMIT).catch(() => false)) {
-							tell(s, 'Kifu: the SGF file was changed (by another board or another program) since this board read it, so the board was reloaded and your last edit dropped.');
+							tell(s, 'Kifu: ' + t('the SGF file was changed (by another board or another program) since this board read it, so the board was reloaded and your last edit dropped.'));
 						} else {
-							tell(s, `Kifu: can't find this game in its SGF file any more, so this edit was not saved.`);
+							tell(s, 'Kifu: ' + t("can't find this game in its SGF file any more, so this edit was not saved."));
 						}
 						outcome = 'refused';
 						break;
 					}
 					if (r === 'gone') {
-						outcome = refused(s, 'nonote', hooks, `Kifu: can't find the SGF file any more, so this edit was not saved.`);
+						outcome = refused(s, 'nonote', hooks, 'Kifu: ' + t("can't find the SGF file any more, so this edit was not saved."));
 						break;
 					}
 					if (r === 'readonly') {
-						outcome = refused(s, 'nonote', hooks, `Kifu: ${s.readOnly} This edit was not saved.`);
+						outcome = refused(s, 'nonote', hooks, 'Kifu: ' + t('{reason} This edit was not saved.', { reason: s.readOnly }));
 						break;
 					}
 					if (r === 'error') {
-						outcome = failed(s, 'the SGF file');
+						outcome = failed(s, 'file');
 						break;
 					}
 					if (unchanged()) s.dirtyTree = false;
@@ -676,7 +693,7 @@ export async function saveSession(app: App, s: Session, hooks: SaveHooks): Promi
 				if (s.dirtyHeader) {
 					const r = await writeBlock(app, s, hooks);
 					if (r !== 'ok') {
-						outcome = r === 'error' ? failed(s, 'the note') : refused(s, r, hooks);
+						outcome = r === 'error' ? failed(s, 'note') : refused(s, r, hooks);
 						break;
 					}
 					if (unchanged()) s.dirtyHeader = false;
@@ -684,7 +701,7 @@ export async function saveSession(app: App, s: Session, hooks: SaveHooks): Promi
 			} else {
 				const r = await writeBlock(app, s, hooks);
 				if (r !== 'ok') {
-					outcome = r === 'error' ? failed(s, 'the note') : refused(s, r, hooks);
+					outcome = r === 'error' ? failed(s, 'note') : refused(s, r, hooks);
 					break;
 				}
 				if (unchanged()) {
@@ -697,7 +714,7 @@ export async function saveSession(app: App, s: Session, hooks: SaveHooks): Promi
 		} while (s.saveAgain);
 	} catch (e) {
 		console.error('Kifu: saving failed', e);
-		outcome = failed(s, 'the note');
+		outcome = failed(s, 'note');
 	} finally {
 		s.saving = false;
 	}

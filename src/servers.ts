@@ -6,6 +6,7 @@
  */
 
 import { ImportError } from './importing';
+import { t } from './i18n';
 import { SgfNode, findGames, getMove, getText, parseSgf, serializeSgf, setText } from './sgf';
 import { decodeSgf } from './sgflink';
 
@@ -54,18 +55,18 @@ export function serverTarget(href: string): ServerTarget | { server: 'stonegs-og
 
 const NAME: Record<ServerTarget['server'], string> = { dgs: 'Dragon Go Server', fox: 'Fox', goquest: 'GoQuest' };
 
-function checkStatus(t: ServerTarget, status: number): void {
-	if (status === 404 || status === 401 || status === 403) throw new ImportError(`${NAME[t.server]} has no game ${t.id}, or it is not public.`);
-	if (status !== 200) throw new ImportError(`${NAME[t.server]} answered ${status} for game ${t.id}.`);
+function checkStatus(target: ServerTarget, status: number): void {
+	if (status === 404 || status === 401 || status === 403) throw new ImportError(t('{site} has no game {id}, or it is not public.', { site: NAME[target.server], id: target.id }));
+	if (status !== 200) throw new ImportError(t('{site} answered {status} for game {id}.', { site: NAME[target.server], status, id: target.id }));
 }
 
 /* ------------------------------------------------------------------ DGS */
 
 /** Dragon Go Server's SGF download. Its files name no charset: UTF-8, else Western (Latin-1). */
-export function readDgs(t: ServerTarget, status: number, bytes: () => ArrayBuffer): string {
-	checkStatus(t, status);
+export function readDgs(target: ServerTarget, status: number, bytes: () => ArrayBuffer): string {
+	checkStatus(target, status);
 	const text = decodeSgf(bytes(), 'windows-1252');
-	if (!findGames(text).length) throw new ImportError(`Dragon Go Server sent no game for ${t.id}.`);
+	if (!findGames(text).length) throw new ImportError(t('{site} sent no game for {id}.', { site: 'Dragon Go Server', id: target.id }));
 	return text;
 }
 
@@ -95,19 +96,19 @@ export function tidyFox(sgf: string): string {
 	return serializeSgf(root);
 }
 
-export function readFox(t: ServerTarget, status: number, text: () => string): string {
-	checkStatus(t, status);
+export function readFox(target: ServerTarget, status: number, text: () => string): string {
+	checkStatus(target, status);
 	let data: { result?: number; chess?: string } | null = null;
 	try {
 		data = JSON.parse(text()) as { result?: number; chess?: string };
 	} catch {
 		// (handled below)
 	}
-	if (!data || data.result !== 0 || typeof data.chess !== 'string' || !data.chess.includes('(')) throw new ImportError(`Fox has no game ${t.id}, or it is not public.`);
+	if (!data || data.result !== 0 || typeof data.chess !== 'string' || !data.chess.includes('(')) throw new ImportError(t('{site} has no game {id}, or it is not public.', { site: 'Fox', id: target.id }));
 	try {
 		return tidyFox(data.chess);
 	} catch {
-		throw new ImportError(`the record of Fox game ${t.id} could not be read.`);
+		throw new ImportError(t('the record of {site} game {id} could not be read.', { site: 'Fox', id: target.id }));
 	}
 }
 
@@ -149,8 +150,8 @@ export function questToSgf(g: QuestGame): string {
 	return sgf + moves + ')';
 }
 
-export function readGoQuest(t: ServerTarget, status: number, text: () => string): string {
-	checkStatus(t, status);
+export function readGoQuest(target: ServerTarget, status: number, text: () => string): string {
+	checkStatus(target, status);
 	let data: QuestGame | null = null;
 	try {
 		data = JSON.parse(text()) as QuestGame;
@@ -158,6 +159,6 @@ export function readGoQuest(t: ServerTarget, status: number, text: () => string)
 		// (handled below)
 	}
 	// (GoQuest keeps games for a while only: an older one answers "Game not found")
-	if (!data || data.error || !data.position) throw new ImportError(`GoQuest has no game ${t.id} any more, or it is not public.`);
+	if (!data || data.error || !data.position) throw new ImportError(t('{site} has no game {id} any more, or it is not public.', { site: 'GoQuest', id: target.id }));
 	return questToSgf(data);
 }

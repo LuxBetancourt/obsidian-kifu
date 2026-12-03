@@ -4,6 +4,7 @@
  */
 
 import { ImportError } from './importing';
+import { t } from './i18n';
 import { findGames } from './sgf';
 
 /** Is this a link to an .sgf file (a query or fragment after the name is fine)? */
@@ -36,10 +37,10 @@ export function decodeSgf(bytes: ArrayBuffer, fallback = ''): string {
 
 /** What the server answered for `url`: the SGF text, ready to be a board's block. */
 export function readSgfLink(url: string, status: number, bytes: () => ArrayBuffer): string {
-	if (status === 404 || status === 410) throw new ImportError(`there is no file at ${url}.`);
-	if (status === 401 || status === 403) throw new ImportError(`${url} refused to send the file.`);
-	if (status !== 200) throw new ImportError(`${url} answered ${status}.`);
+	if (status === 404 || status === 410) throw new ImportError(t('there is no file at {url}.', { url }));
+	if (status === 401 || status === 403) throw new ImportError(t('{url} refused to send the file.', { url }));
+	if (status !== 200) throw new ImportError(t('{url} answered {status}.', { url, status }));
 	const text = decodeSgf(bytes());
-	if (!findGames(text).length) throw new ImportError(`${url} is not an SGF file.`);
+	if (!findGames(text).length) throw new ImportError(t('{url} is not an SGF file.', { url }));
 	return text;
 }

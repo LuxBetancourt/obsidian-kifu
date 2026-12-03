@@ -12,6 +12,7 @@ import { addLookItems } from './lookmenu';
 import { clear, el, icon, iconButton, renderComment, setIcon, textButton } from './dom';
 import { fromShown, orientModel, shownColor } from '../orient';
 import { keyBindings, keyLabel, keyName } from '../keys';
+import { language, msg, t } from '../i18n';
 
 /**
  * The tool buttons: id, icon, title, and the actions whose keys the title ends with (see
@@ -19,15 +20,15 @@ import { keyBindings, keyLabel, keyName } from '../keys';
  * the shape, the label series, line segment or arrow, highlight or dim.
  */
 const TOOLS: [string, string, string, string[]][] = [
-	['play', 'playB', 'Play moves, and who plays next: black or white', ['play']],
-	['black', 'black', 'Black stone', ['black']],
-	['white', 'white', 'White stone', ['white']],
-	['shape', 'TR', 'Triangle, square, circle or cross', ['TR', 'SQ', 'CR', 'MA']],
-	['label', 'label', 'Letter or number: a, A or 1', ['label']],
-	['line', 'arrow', 'Line segment or arrow: drag from one point to another', ['line']],
-	['area', 'highlight', 'Highlight, dim or territory: click a point, or drag across a rectangle', ['area']],
-	['erase', 'erase', 'Eraser', ['erase']],
-	['crop', 'crop', 'Choose the part of the board to show: drag; double-click or double-tap for the default', ['crop']],
+	['play', 'playB', msg('Play moves, and who plays next: black or white'), ['play']],
+	['black', 'black', msg('Black stone'), ['black']],
+	['white', 'white', msg('White stone'), ['white']],
+	['shape', 'TR', msg('Triangle, square, circle or cross'), ['TR', 'SQ', 'CR', 'MA']],
+	['label', 'label', msg('Letter or number: a, A or 1'), ['label']],
+	['line', 'arrow', msg('Line segment or arrow: drag from one point to another'), ['line']],
+	['area', 'highlight', msg('Highlight, dim or territory: click a point, or drag across a rectangle'), ['area']],
+	['erase', 'erase', msg('Eraser'), ['erase']],
+	['crop', 'crop', msg('Choose the part of the board to show: drag; double-click or double-tap for the default'), ['crop']],
 ];
 
 /**
@@ -51,30 +52,30 @@ interface Choice {
 /** The palettes, by button: their choices, in the order a click on the button goes through them. */
 const CHOICES: Record<string, Choice[]> = {
 	play: [
-		{ key: 'B', icon: 'playB', title: 'Black plays next' },
-		{ key: 'W', icon: 'playW', title: 'White plays next' },
+		{ key: 'B', icon: 'playB', title: msg('Black plays next') },
+		{ key: 'W', icon: 'playW', title: msg('White plays next') },
 	],
 	shape: [
-		{ key: 'TR', icon: 'TR', title: 'Triangle' },
-		{ key: 'SQ', icon: 'SQ', title: 'Square' },
-		{ key: 'CR', icon: 'CR', title: 'Circle' },
-		{ key: 'MA', icon: 'MA', title: 'Cross' },
+		{ key: 'TR', icon: 'TR', title: msg('Triangle') },
+		{ key: 'SQ', icon: 'SQ', title: msg('Square') },
+		{ key: 'CR', icon: 'CR', title: msg('Circle') },
+		{ key: 'MA', icon: 'MA', title: msg('Cross') },
 	],
 	label: [
-		{ key: 'a', text: 'a', title: 'Small letters (a, b, c…)' },
-		{ key: 'A', text: 'A', title: 'Capital letters (A, B, C…)' },
-		{ key: '1', text: '1', title: 'Numbers (1, 2, 3…)' },
+		{ key: 'a', text: 'a', title: msg('Small letters (a, b, c…)') },
+		{ key: 'A', text: 'A', title: msg('Capital letters (A, B, C…)') },
+		{ key: '1', text: '1', title: msg('Numbers (1, 2, 3…)') },
 	],
 	line: [
-		{ key: 'AR', icon: 'arrow', title: 'Arrow' },
-		{ key: 'LN', icon: 'line', title: 'Line segment' },
+		{ key: 'AR', icon: 'arrow', title: msg('Arrow') },
+		{ key: 'LN', icon: 'line', title: msg('Line segment') },
 	],
 	area: [
-		{ key: 'SL', icon: 'highlight', title: 'Highlight' },
-		{ key: 'DD', icon: 'dim', title: 'Dim' },
-		{ key: 'TB', icon: 'territoryB', title: "Black's territory" },
-		{ key: 'TW', icon: 'territoryW', title: "White's territory" },
-		{ key: 'territory', icon: 'territory', title: 'Territory, worked out: a click on stones makes them dead or alive (with Shift, one chain)' },
+		{ key: 'SL', icon: 'highlight', title: msg('Highlight') },
+		{ key: 'DD', icon: 'dim', title: msg('Dim') },
+		{ key: 'TB', icon: 'territoryB', title: msg("Black's territory") },
+		{ key: 'TW', icon: 'territoryW', title: msg("White's territory") },
+		{ key: 'territory', icon: 'territory', title: msg('Territory, worked out: a click on stones makes them dead or alive (with Shift, one chain)') },
 	],
 };
 
@@ -475,32 +476,32 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 
 	#buildCtl(): Ctl {
 		const ctl = el(this.#frame, 'div', 'kifu-ctl');
-		const lock = iconButton(ctl, 'lock', 'Unlock to edit (Enter)', () => this.#toggleLock());
+		const lock = iconButton(ctl, 'lock', t('Unlock to edit (Enter)'), () => this.#toggleLock());
 		// On a locked board: take back the moves played on it, and make them again. Never
 		// a step into the record itself, before the resting position or after it (that
 		// would give a problem's answer away). Unlocked, the toolbar has its own buttons.
-		const back = iconButton(ctl, 'prev', 'Take back your last move', () => this.session?.stepBack());
-		const forward = iconButton(ctl, 'next', 'Play it again', () => this.session?.stepForth());
-		const solution = iconButton(ctl, 'eye', 'Show the solution', () => this.session?.showSolution());
+		const back = iconButton(ctl, 'prev', t('Take back your last move'), () => this.session?.stepBack());
+		const forward = iconButton(ctl, 'next', t('Play it again'), () => this.session?.stepForth());
+		const solution = iconButton(ctl, 'eye', t('Show the solution'), () => this.session?.showSolution());
 		// a locked board that is not a problem: play its record through, a move at a time
-		const play = iconButton(ctl, 'play', 'Play through the game', () => {
+		const play = iconButton(ctl, 'play', t('Play through the game'), () => {
 			const s = this.session;
 			if (s) s.playThrough(!s.playing);
 		});
 		play.hidden = true;
-		const reset = iconButton(ctl, 'reset', 'Back to the starting position', () => this.session?.reset());
-		const problem = iconButton(ctl, 'problem', 'Problem: judge the moves played on this board', () => {
+		const reset = iconButton(ctl, 'reset', t('Back to the starting position'), () => this.session?.reset());
+		const problem = iconButton(ctl, 'problem', t('Problem: judge the moves played on this board'), () => {
 			const s = this.session;
 			if (s) s.setProblem(!s.problem);
 		});
 		problem.hidden = true;
-		const random = iconButton(ctl, 'shuffle', 'Shuffle: each time the note is opened, show this board turned or mirrored, and perhaps with the colors swapped', () => {
+		const random = iconButton(ctl, 'shuffle', t('Shuffle: each time the note is opened, show this board turned or mirrored, and perhaps with the colors swapped'), () => {
 			const s = this.session;
 			if (s) s.setRandomize(!s.randomized);
 		});
 		random.hidden = true;
 		// (and the look of this board apart from the settings: coordinates, size, colors…)
-		const options = iconButton(ctl, 'options', "This board's own look: coordinates, size, colors…", () => this.#lookMenu(options));
+		const options = iconButton(ctl, 'options', t("This board's own look: coordinates, size, colors…"), () => this.#lookMenu(options));
 		options.hidden = true;
 		return (this.#ctl = { el: ctl, lock, back, forward, solution, play, reset, problem, random, options });
 	}
@@ -535,7 +536,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	/** Show the buttons as the board stands: which are there, which are lit, what they say. */
 	#updateCtl(c: Ctl, s: Session, readOnly: boolean, away: boolean, editing: boolean): void {
 		setIcon(c.lock.firstChild as SVGSVGElement, s.edit ? 'unlock' : 'lock');
-		c.lock.setAttribute('aria-label', s.edit ? 'Lock, stop editing (Esc)' : 'Unlock to edit (Enter)');
+		c.lock.setAttribute('aria-label', s.edit ? t('Lock, stop editing (Esc)') : t('Unlock to edit (Enter)'));
 		c.lock.classList.toggle('is-active', s.edit);
 		// (in the reading view a board is only played, never edited)
 		c.lock.hidden = readOnly;
@@ -550,7 +551,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		c.solution.disabled = !!answer && s.cur === answer;
 		c.play.hidden = away || !s.playable;
 		setIcon(c.play.firstChild as SVGSVGElement, s.playing ? 'pause' : 'play');
-		c.play.setAttribute('aria-label', s.playing ? 'Pause' : 'Play through the game');
+		c.play.setAttribute('aria-label', s.playing ? t('Pause') : t('Play through the game'));
 		c.play.classList.toggle('is-active', s.playing);
 		// (while editing, under the lock: is this board a problem?)
 		c.problem.hidden = !editing || s.fileView;
@@ -625,6 +626,23 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		this.#board.draw(m, this.#look);
 		this.#hover = '';
 
+		// (the language was changed in the settings: the buttons are made again, in it; at
+		// once if they were made, for the pointer may be resting on the board)
+		if (this.#lang !== language()) {
+			this.#lang = language();
+			if (this.#ctl) {
+				this.#ctl.el.remove();
+				this.#ctl = null;
+				this.#buildCtl();
+			}
+			if (this.#tools) {
+				this.#closePalette();
+				this.#palette = null;
+				this.#tools.remove();
+				this.#tools = null;
+			}
+		}
+
 		// The lock and its buttons: while editing they are in plain sight, and on a touch
 		// screen (nothing hovers; they are always faintly shown) as soon as one is due, once
 		// the board is on the page and which pane it is in can be told. Otherwise they wait
@@ -663,6 +681,9 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		this.#stampAt = at;
 	}
 
+	/** The language the buttons were made in. */
+	#lang = language();
+
 	#fitObserver: ResizeObserver | null = null;
 	#fitWidth = 0;
 
@@ -700,9 +721,9 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			icon(v, m.status === 'correct' ? 'check' : 'cross');
 			// (many files already say it in the comment)
 			if (!/^\s*(correct|right|wrong|incorrect|fail)/i.test(m.text)) {
-				v.appendChild(doc.createTextNode(m.status === 'correct' ? 'Correct' : 'Incorrect'));
+				v.appendChild(doc.createTextNode(m.status === 'correct' ? t('Correct') : t('Incorrect')));
 			}
-			if (!this.session?.edit) iconButton(cap, 'reset', 'Try again', () => this.session?.reset());
+			if (!this.session?.edit) iconButton(cap, 'reset', t('Try again'), () => this.session?.reset());
 		} else if (m.hint) {
 			const h = el(cap, 'span', 'kifu-hint');
 			stone(h, m.toPlay);
@@ -711,7 +732,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		for (const n of m.notes) {
 			const s = el(cap, 'span', 'kifu-note');
 			stone(s, n.color, n.label);
-			s.appendChild(doc.createTextNode('at '));
+			s.appendChild(doc.createTextNode(t('at') + ' '));
 			if (n.atColor) stone(s, n.atColor, n.at);
 			else s.appendChild(doc.createTextNode(n.at));
 		}
@@ -749,9 +770,9 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		let group = el(bar, 'div', 'kifu-group');
 		for (const [tool, ic, title, keys] of TOOLS) {
 			if (tool === 'shape' || tool === 'crop') group = el(bar, 'div', 'kifu-group');
-			const b = iconButton(group, ic, title, () => this.#pick(s, tool));
+			const b = iconButton(group, ic, t(title), () => this.#pick(s, tool));
 			this.#toolBtns.set(tool, b);
-			this.#keyed.push([b, title, keys]);
+			this.#keyed.push([b, t(title), keys]);
 			if (CHOICES[tool]) {
 				// (a corner notch says it has a palette)
 				b.classList.add('has-palette');
@@ -768,22 +789,22 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			}
 			// (beside the play tool: passing is playing too)
 			if (tool === 'play') {
-				const pass = iconButton(group, 'pass', 'Pass, for the side to play', () => s.pass());
+				const pass = iconButton(group, 'pass', t('Pass, for the side to play'), () => s.pass());
 				this.#toolBtns.set('pass', pass);
-				this.#keyed.push([pass, 'Pass, for the side to play', ['pass']]);
+				this.#keyed.push([pass, t('Pass, for the side to play'), ['pass']]);
 			}
 		}
 		// (the keys of the last four can be changed in the settings; the others' cannot)
 		const more: [string, string, string, () => void][] = [
-			['figure', 'figure', 'When locked, show the moves as a numbered figure', () => s.setFigure(!s.figure)],
-			['start', 'flag', 'Open the board at this position when the note is shown', () => s.toggleStart()],
-			['undo', 'undo', 'Undo, Ctrl/Cmd+Z (redo: Ctrl/Cmd+Shift+Z)', () => s.undo()],
-			['prev', 'prev', 'Previous move (←)', () => s.prev()],
-			['next', 'next', 'Next move (→)', () => s.next()],
-			['correct', 'check', 'Mark this line as correct', () => s.mark('correct')],
-			['incorrect', 'cross', 'Mark this line as incorrect', () => s.mark('incorrect')],
-			['promote', 'up', 'Move this variation up', () => s.promote()],
-			['delete', 'trash', 'Delete this move and what follows (Delete or Backspace)', () => s.deleteNode()],
+			['figure', 'figure', t('When locked, show the moves as a numbered figure'), () => s.setFigure(!s.figure)],
+			['start', 'flag', t('Open the board at this position when the note is shown'), () => s.toggleStart()],
+			['undo', 'undo', t('Undo, Ctrl/Cmd+Z (redo: Ctrl/Cmd+Shift+Z)'), () => s.undo()],
+			['prev', 'prev', t('Previous move (←)'), () => s.prev()],
+			['next', 'next', t('Next move (→)'), () => s.next()],
+			['correct', 'check', t('Mark this line as correct'), () => s.mark('correct')],
+			['incorrect', 'cross', t('Mark this line as incorrect'), () => s.mark('incorrect')],
+			['promote', 'up', t('Move this variation up'), () => s.promote()],
+			['delete', 'trash', t('Delete this move and what follows (Delete or Backspace)'), () => s.deleteNode()],
 		];
 		for (const [id, ic, title, fn] of more) {
 			if (id === 'undo' || id === 'prev' || id === 'correct' || id === 'promote') group = el(bar, 'div', 'kifu-group');
@@ -935,7 +956,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 				this.#choice(s, id)?.choose(c.key);
 				this.#closePalette();
 			};
-			const b = c.icon ? iconButton(pal, c.icon, c.title, choose) : textButton(pal, c.text ?? c.key, c.title, choose);
+			const b = c.icon ? iconButton(pal, c.icon, t(c.title), choose) : textButton(pal, c.text ?? c.key, t(c.title), choose);
 			b.dataset.choice = c.key;
 		}
 		// The labels' palette also holds the next label, to be typed over: each click on the
@@ -945,7 +966,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			input.type = 'text';
 			input.maxLength = 4;
 			input.value = s.nextLabel;
-			input.setAttribute('aria-label', 'Next label');
+			input.setAttribute('aria-label', t('Next label'));
 			input.addEventListener('input', () => {
 				s.nextLabel = input.value;
 			});

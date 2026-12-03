@@ -1274,7 +1274,7 @@ await scenario('the settings are read only when the page is first shown, and it 
 	assert.equal(await page.evaluate(() => window.harness.plugin.settingsReady), true);
 	assert.equal(await page.evaluate(() => document.querySelector('.setting-item input[type=range]').value), '120');
 	assert.equal(await page.evaluate(() => document.querySelectorAll('.setting-item input[type=checkbox]')[0].checked), true);
-	assert.equal(await page.evaluate(() => document.querySelectorAll('.setting-item select')[0].value), 'theme');
+	assert.equal(await page.evaluate(() => document.querySelectorAll('.setting-item select')[1].value), 'theme'); // (the first: the language)
 	assert.equal(await page.evaluate(() => document.querySelector('.kifu-sample').className), 'kifu kifu-sample kifu-theme kifu-center');
 	// a value that does not fit changes nothing
 	await page.evaluate(() => window.harness.app._settingTabs[0].setControlValue('boardSize', 'huge'));
@@ -1331,7 +1331,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 25); // the preview, 19 settings and the Keys page under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 26); // the language, the preview, 19 settings and the Keys page under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');
@@ -1362,7 +1362,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 		const box = document.querySelectorAll('.setting-item input[type=checkbox]')[0];
 		box.checked = true;
 		box.dispatchEvent(new Event('change', { bubbles: true }));
-		const sel = document.querySelectorAll('.setting-item select')[0];
+		const sel = document.querySelectorAll('.setting-item select')[1]; // (the first: the language)
 		sel.value = 'theme';
 		sel.dispatchEvent(new Event('change', { bubbles: true }));
 	});
@@ -1386,6 +1386,104 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	assert.equal(res.one, '# S\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[ee])\n```\n\nline\n```kifu\n```\n');
 	assert.ok(res.two.startsWith('# S\n```kifu\n```\n\n```kifu\n(;SZ[9]'));
 	assert.deepEqual(res.cursor, { line: 3, ch: 0 });
+});
+
+/* The Language setting: the plugin's words in a language chosen for it, or in Obsidian's (the
+   translations are AI-made, and the setting says so). A change shows at once: on the settings page,
+   on the buttons of the boards on screen, locked or unlocked, in the move tree panel and in the
+   commands' names. It is also kept on this device (the vault's local storage), so that the next
+   start knows it before the settings are read. */
+const words = (lang) => JSON.parse(readFileSync(path.join(here, '..', '..', 'i18n', `${lang}.json`), 'utf8'));
+const DISCLAIMER = "The language of Kifu's buttons, menus, messages and settings. All but English are AI translations, and may have mistakes.";
+await scenario("the Language setting: the settings page, the boards' buttons, the panel and the commands change at once; kept on this device", {
+	files: { 'S.md': '# S\n\n```kifu\n(;SZ[9];B[dd])\n```\n' },
+	panes: [{ path: 'S.md', mode: 'source' }],
+}, async (page) => {
+	const ja = words('ja');
+	const board = page.locator('.kifu').first();
+	// (the lock is the first of a board's buttons, the play tool the first of its tools)
+	const lockTitle = async () => {
+		await hover(page, 0);
+		return board.locator('.kifu-ctl .kifu-btn').first().getAttribute('aria-label');
+	};
+	const playTitle = () => board.locator('.kifu-tools .kifu-btn').first().getAttribute('aria-label');
+	const command = () => page.evaluate(() => window.harness.app._commands.find((c) => c.id === 'show-tree').name);
+	const set = (v) => page.evaluate(async (v) => {
+		await window.harness.app._settingTabs[0].setControlValue('language', v);
+		await new Promise((r) => setTimeout(r, 100));
+	}, v);
+	const kept = () => page.evaluate(() => window.harness.app.loadLocalStorage('kifu-language'));
+	// the setting: its name, what it says, and its first choice
+	const setting = () => page.evaluate(() => {
+		const item = document.querySelector('.setting-item:not(.setting-item-heading)');
+		return [item.querySelector('.setting-item-name').textContent, item.querySelector('.setting-item-description').textContent, item.querySelector('select option').textContent];
+	});
+	// the panel: made when it opened (its first button, and what it says with no board in use)
+	const panel = () => page.evaluate(() => [document.querySelector('.kifu-p-nav .kifu-btn').getAttribute('aria-label'), document.querySelector('.kifu-p-empty').textContent]);
+	await page.evaluate(() => window.harness.app._commands.find((c) => c.id === 'show-tree').callback());
+	await page.evaluate(() => {
+		const t = window.harness.app._settingTabs[0];
+		document.getElementById('main').appendChild(t.containerEl);
+		t.display();
+	});
+	await sleep(150);
+	assert.deepEqual(await setting(), ['Language', DISCLAIMER, 'Same as Obsidian (English)']);
+	assert.equal(await lockTitle(), 'Unlock to edit (Enter)');
+	assert.equal(await command(), 'Show move tree');
+	assert.deepEqual(await panel(), ['First position', 'Click a board in a note to see its moves here.']);
+	assert.equal(await kept(), null);
+	// Japanese: all of it at once (the board's buttons were made in English)
+	await set('ja');
+	assert.deepEqual(await setting(), [ja['Language'], ja[DISCLAIMER], ja['Same as Obsidian ({language})'].replace('{language}', 'English')]);
+	assert.notEqual(ja['Language'], 'Language');
+	assert.equal(await lockTitle(), ja['Unlock to edit (Enter)']);
+	assert.equal(await command(), ja['Show move tree']);
+	assert.deepEqual(await panel(), [ja['First position'], ja['Click a board in a note to see its moves here.']]);
+	assert.equal(await kept(), 'ja');
+	// unlocked, its tools too; then back to Obsidian's language (English here) while it is
+	await board.locator('.kifu-ctl .kifu-btn').first().click();
+	await sleep(150);
+	assert.equal(await playTitle(), `${ja['Play moves, and who plays next: black or white']} (P)`);
+	assert.equal(await lockTitle(), ja['Lock, stop editing (Esc)']);
+	await set('auto');
+	assert.equal(await playTitle(), 'Play moves, and who plays next: black or white (P)');
+	assert.equal(await lockTitle(), 'Lock, stop editing (Esc)');
+	assert.equal(await command(), 'Show move tree');
+	assert.equal((await setting())[0], 'Language');
+	assert.equal((await panel())[0], 'First position');
+	assert.equal(await kept(), null);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* On start, before the settings are read (they are read when first needed): the language kept on
+   this device, or else Obsidian's. */
+for (const [label, boot, lang] of [
+	['kept on this device', { local: { 'kifu-language': 'de' } }, 'de'],
+	["Obsidian's", { language: 'fr' }, 'fr'],
+	["Obsidian's Simplified Chinese (zh)", { language: 'zh' }, 'zh-CN'],
+	["Obsidian's Traditional Chinese (zh-TW)", { language: 'zh-TW' }, 'zh-TW'],
+	["kept on this device, over Obsidian's", { language: 'fr', local: { 'kifu-language': 'es' } }, 'es'],
+	["Obsidian's, one Kifu has not got: English", { language: 'pt-BR' }, 'en'],
+]) {
+	await scenario(`on start, before the settings are read: the language ${label}`, {
+		files: { 'E.md': 'text\n' }, panes: [{ path: 'E.md', mode: 'source' }], ...boot, data: { language: boot.local?.['kifu-language'] ?? 'auto' },
+	}, async (page) => {
+		assert.equal(await page.evaluate(() => window.harness.plugin.settingsReady), false);
+		const name = await page.evaluate(() => window.harness.app._commands.find((c) => c.id === 'show-tree').name);
+		assert.equal(name, lang === 'en' ? 'Show move tree' : words(lang)['Show move tree']);
+	});
+}
+
+/* Settings that name another language than the one this device kept (it was chosen on another
+   device): once they are read, they win, and what was named at start is named again. */
+await scenario('the settings, once read, win over the language this device kept: the commands are named again', {
+	files: { 'E.md': 'text\n' }, panes: [{ path: 'E.md', mode: 'source' }], local: { 'kifu-language': 'de' }, data: { language: 'ko' },
+}, async (page) => {
+	const name = () => page.evaluate(() => window.harness.app._commands.find((c) => c.id === 'show-tree').name);
+	assert.equal(await name(), words('de')['Show move tree']);
+	await page.evaluate(() => window.harness.plugin.settingsLoaded());
+	assert.equal(await name(), words('ko')['Show move tree']);
+	assert.equal(await page.evaluate(() => window.harness.app.loadLocalStorage('kifu-language')), 'ko');
 });
 
 /* A change on the settings page shows at once on every board: one in a note, an SGF file open in its own

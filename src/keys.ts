@@ -5,6 +5,8 @@
  * the board's own and cannot be changed.)
  */
 
+import { msg } from './i18n';
+
 export interface KeyAction {
 	id: string;
 	/** What the key does, as the settings list it. */
@@ -14,23 +16,23 @@ export interface KeyAction {
 }
 
 export const KEY_ACTIONS: readonly KeyAction[] = [
-	{ id: 'play', name: 'Play moves; again: who plays next', key: 'p' },
-	{ id: 'pass', name: 'Pass, for the side to play', key: 'shift+p' },
-	{ id: 'black', name: 'Black stone', key: 'b' },
-	{ id: 'white', name: 'White stone', key: 'w' },
-	{ id: 'TR', name: 'Triangle', key: 't' },
-	{ id: 'SQ', name: 'Square', key: 's' },
-	{ id: 'CR', name: 'Circle', key: 'c' },
-	{ id: 'MA', name: 'Cross', key: 'x' },
-	{ id: 'label', name: 'Letters and numbers; again: the next series', key: 'a' },
-	{ id: 'line', name: 'Line segments and arrows; again: the other', key: 'l' },
-	{ id: 'area', name: 'Highlight; again: dim, territory', key: 'h' },
-	{ id: 'erase', name: 'Eraser', key: 'e' },
-	{ id: 'crop', name: 'Choose the part of the board to show', key: 'r' },
-	{ id: 'correct', name: 'Mark the line through this move as correct', key: '+' },
-	{ id: 'incorrect', name: 'Mark the line through this move as incorrect', key: '-' },
-	{ id: 'figure', name: 'Numbered figure on or off', key: '#' },
-	{ id: 'start', name: 'Open the locked board at this position, or not', key: 'f' },
+	{ id: 'play', name: msg('Play moves; again: who plays next'), key: 'p' },
+	{ id: 'pass', name: msg('Pass, for the side to play'), key: 'shift+p' },
+	{ id: 'black', name: msg('Black stone'), key: 'b' },
+	{ id: 'white', name: msg('White stone'), key: 'w' },
+	{ id: 'TR', name: msg('Triangle'), key: 't' },
+	{ id: 'SQ', name: msg('Square'), key: 's' },
+	{ id: 'CR', name: msg('Circle'), key: 'c' },
+	{ id: 'MA', name: msg('Cross'), key: 'x' },
+	{ id: 'label', name: msg('Letters and numbers; again: the next series'), key: 'a' },
+	{ id: 'line', name: msg('Line segments and arrows; again: the other'), key: 'l' },
+	{ id: 'area', name: msg('Highlight; again: dim, territory'), key: 'h' },
+	{ id: 'erase', name: msg('Eraser'), key: 'e' },
+	{ id: 'crop', name: msg('Choose the part of the board to show'), key: 'r' },
+	{ id: 'correct', name: msg('Mark the line through this move as correct'), key: '+' },
+	{ id: 'incorrect', name: msg('Mark the line through this move as incorrect'), key: '-' },
+	{ id: 'figure', name: msg('Numbered figure on or off'), key: '#' },
+	{ id: 'start', name: msg('Open the locked board at this position, or not'), key: 'f' },
 ];
 
 /**

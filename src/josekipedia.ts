@@ -11,6 +11,7 @@
  */
 
 import { Fetched, ImportError } from './importing';
+import { t } from './i18n';
 import { SgfNode, newNode, serializeSgf, setText } from './sgf';
 
 export interface JosekiTarget {
@@ -114,10 +115,10 @@ export interface NodeAnswer {
  * make an SGF game of them: the line, every move with its comment, and after its last
  * move the moves that may follow, as variations.
  */
-export async function fetchJoseki(t: JosekiTarget, get: (id: number) => Promise<NodeAnswer>): Promise<Fetched & { moves: number }> {
+export async function fetchJoseki(target: JosekiTarget, get: (id: number) => Promise<NodeAnswer>): Promise<Fetched & { moves: number }> {
 	const node = async (id: number): Promise<JosekiNode> => {
 		const a = await get(id);
-		if (a.status !== 200) throw new ImportError(`Josekipedia answered ${a.status} for ${t.url}.`);
+		if (a.status !== 200) throw new ImportError(t('Josekipedia answered {status} for {url}.', { status: a.status, url: target.url }));
 		let raw: unknown = null;
 		try {
 			raw = JSON.parse(a.text);
@@ -125,23 +126,23 @@ export async function fetchJoseki(t: JosekiTarget, get: (id: number) => Promise<
 			// (handled below)
 		}
 		const n = readJosekiNode(raw);
-		if (!n) throw new ImportError(`Josekipedia sent no position for ${t.url}.`);
+		if (!n) throw new ImportError(t('Josekipedia sent no position for {url}.', { url: target.url }));
 		return n;
 	};
 	const root = newNode(null, { GM: ['1'], FF: ['4'], SZ: ['19'] });
 	setText(root, 'GN', 'Josekipedia');
-	setText(root, 'SO', t.url);
+	setText(root, 'SO', target.url);
 	let here = await node(EMPTY_BOARD);
 	let at: SgfNode = root;
-	for (const pt of t.path) {
+	for (const pt of target.path) {
 		const next = here.children.find((k) => k.point === pt);
-		if (!next) throw new ImportError(`Josekipedia has no such position: ${t.url}.`);
+		if (!next) throw new ImportError(t('Josekipedia has no such position: {url}.', { url: target.url }));
 		at = add(at, next);
 		here = await node(next.id);
 	}
 	// what may follow, each as a variation of its own
 	for (const k of here.children) add(at, k);
-	return { sgf: serializeSgf(root), about: t.path.length ? `${t.path.length} move${t.path.length === 1 ? '' : 's'}` : 'the empty board', moves: t.path.length };
+	return { sgf: serializeSgf(root), about: target.path.length === 1 ? t('1 move') : target.path.length ? t('{count} moves', { count: target.path.length }) : t('the empty board'), moves: target.path.length };
 }
 
 function add(parent: SgfNode, n: JosekiNode): SgfNode {

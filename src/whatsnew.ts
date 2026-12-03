@@ -7,6 +7,7 @@
  */
 
 import { App, Modal } from 'obsidian';
+import { msg, t } from './i18n';
 
 export interface News {
 	/** The version that brought it. */
@@ -21,50 +22,50 @@ export interface News {
 export const NEWS: News[] = [
 	{
 		version: '1.8.0',
-		title: 'Shapes, arrows and highlights',
-		text: 'While a board is unlocked, put triangles, squares, circles and crosses on it, drag from point to point for an arrow or a line, and highlight or dim points: click one, or drag across a rectangle. The buttons with a notch in the corner show their choices above them.',
+		title: msg('Shapes, arrows and highlights'),
+		text: msg('While a board is unlocked, put triangles, squares, circles and crosses on it, drag from point to point for an arrow or a line, and highlight or dim points: click one, or drag across a rectangle. The buttons with a notch in the corner show their choices above them.'),
 		image: 'markup.gif',
 	},
 	{
 		version: '1.8.0',
-		title: 'Count the territory',
-		text: 'The highlight button\'s choices include territory: marked by hand for either side, or worked out for you. Taken up, it guesses which stones are dead and counts both sides at once, estimating what is still open in a game not over. A click on stones makes them dead or alive again.',
+		title: msg('Count the territory'),
+		text: msg('The highlight button\'s choices include territory: marked by hand for either side, or worked out for you. Taken up, it guesses which stones are dead and counts both sides at once, estimating what is still open in a game not over. A click on stones makes them dead or alive again.'),
 		image: 'territory.gif',
 	},
 	{
 		version: '1.8.0',
-		title: 'Keys for the tools',
-		text: 'With the keyboard on a board, Enter unlocks it and a letter takes up a tool: B and W for stones, T, S, C and X for shapes, L for labels, A for arrows, H for highlights, E for the eraser. Press it again for the next choice. The buttons\' tooltips show their keys.',
+		title: msg('Keys for the tools'),
+		text: msg('With the keyboard on a board, Enter unlocks it and a letter takes up a tool: B and W for stones, T, S, C and X for shapes, L for labels, A for arrows, H for highlights, E for the eraser. Press it again for the next choice. The buttons\' tooltips show their keys.'),
 		image: 'keys.gif',
 	},
 	{
 		version: '1.7.0',
-		title: 'Open SGF files',
-		text: 'Click an SGF file in the file explorer, or a link to one, and it opens in a tab of its own as a board: play through it, or unlock it and edit the file. A file of several games has a picker. To start one, right-click a folder: New SGF.',
+		title: msg('Open SGF files'),
+		text: msg('Click an SGF file in the file explorer, or a link to one, and it opens in a tab of its own as a board: play through it, or unlock it and edit the file. A file of several games has a picker. To start one, right-click a folder: New SGF.'),
 		image: 'viewer.png',
 	},
 	{
 		version: '1.7.0',
-		title: 'Game info',
-		text: 'While a board is unlocked, the info button beside the game\'s heading in the move tree panel opens a form for the game name, the players and their ranks, komi, handicap, result and the rest.',
+		title: msg('Game info'),
+		text: msg('While a board is unlocked, the info button beside the game\'s heading in the move tree panel opens a form for the game name, the players and their ranks, komi, handicap, result and the rest.'),
 		image: 'gameinfo.png',
 	},
 	{
 		version: '1.6.4',
-		title: 'Drag a stone to move it',
-		text: 'While editing, drag the stone of the current move to another point. The moves after it stay as they are, and one undo puts it back.',
+		title: msg('Drag a stone to move it'),
+		text: msg('While editing, drag the stone of the current move to another point. The moves after it stay as they are, and one undo puts it back.'),
 		image: 'drag.gif',
 	},
 	{
 		version: '1.6.4',
-		title: 'Embed an SGF file at a move',
-		text: 'Embed an SGF file of your vault the way you embed an image: ![[game.sgf]]. Add #50 to open it at move 50, or a point, #Q16, to open it at the first move played there. Links to SGF files on the web take the same #.',
+		title: msg('Embed an SGF file at a move'),
+		text: msg('Embed an SGF file of your vault the way you embed an image: ![[game.sgf]]. Add #50 to open it at move 50, or a point, #Q16, to open it at the first move played there. Links to SGF files on the web take the same #.'),
 		image: 'embed.gif',
 	},
 	{
 		version: '1.6.4',
-		title: 'Josekipedia',
-		text: 'Embed a link to a position on Josekipedia, or import one (right-click, Kifu): the moves that lead to it, the comments its contributors wrote, and the moves that may follow, to play through.',
+		title: msg('Josekipedia'),
+		text: msg('Embed a link to a position on Josekipedia, or import one (right-click, Kifu): the moves that lead to it, the comments its contributors wrote, and the moves that may follow, to play through.'),
 		image: 'josekipedia.gif',
 	},
 ];
@@ -101,27 +102,27 @@ export class WhatsNew extends Modal {
 	}
 
 	onOpen(): void {
-		this.setTitle(`What's new in Kifu ${this.#version}`);
+		this.setTitle(t("What's new in Kifu {version}", { version: this.#version }));
 		const el = this.contentEl;
 		el.addClass('kifu-news');
 		for (const n of this.#items) {
 			const item = el.createDiv({ cls: 'kifu-news-item' });
-			item.createEl('h3', { text: n.title });
-			item.createEl('p', { text: n.text });
+			item.createEl('h3', { text: t(n.title) });
+			item.createEl('p', { text: t(n.text) });
 			const img = item.createEl('img', {
 				cls: 'kifu-news-gif',
-				attr: { src: `${REPO}/${n.version}/docs/whatsnew/${n.image}`, alt: n.title, loading: 'lazy' },
+				attr: { src: `${REPO}/${n.version}/docs/whatsnew/${n.image}`, alt: t(n.title), loading: 'lazy' },
 			});
 			// (offline, say: a line instead of a broken picture)
-			img.addEventListener('error', () => img.replaceWith(createDiv({ cls: 'kifu-news-missing', text: 'The animation could not be loaded.' })));
+			img.addEventListener('error', () => img.replaceWith(createDiv({ cls: 'kifu-news-missing', text: t('The animation could not be loaded.') })));
 		}
 		const foot = el.createDiv({ cls: 'modal-button-container' });
-		const off = foot.createEl('button', { text: "Don't show this after updates" });
+		const off = foot.createEl('button', { text: t("Don't show this after updates") });
 		off.addEventListener('click', () => {
 			this.#stop();
 			this.close();
 		});
-		const ok = foot.createEl('button', { cls: 'mod-cta', text: 'Close' });
+		const ok = foot.createEl('button', { cls: 'mod-cta', text: t('Close') });
 		ok.addEventListener('click', () => this.close());
 		window.setTimeout(() => ok.focus(), 0);
 	}

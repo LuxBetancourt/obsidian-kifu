@@ -50,6 +50,7 @@ import { Place, squash } from './blocks';
 import { relinkOptionLine, rewriteComments } from './links';
 import { chainAt, deadFromMarks, guessDead, influence, relatedStones, territoryMap } from './territory';
 import type { KifuSettings } from './config';
+import { msg, t } from './i18n';
 
 /**
  * What a click (or a drag) on an unlocked board does. The SGF markup tools go by their
@@ -164,20 +165,20 @@ export function nodeMark(n: SgfNode): Status {
 
 /** The game's details that can be edited, in the order they are asked for: SGF property and what it is. */
 export const GAME_INFO: [string, string][] = [
-	['GN', 'Game name'],
-	['EV', 'Event'],
-	['RO', 'Round'],
-	['DT', 'Date'],
-	['PC', 'Place'],
-	['PB', 'Black'],
-	['BR', 'Black rank'],
-	['PW', 'White'],
-	['WR', 'White rank'],
-	['KM', 'Komi'],
-	['HA', 'Handicap'],
-	['RU', 'Rules'],
-	['RE', 'Result'],
-	['SO', 'Source'],
+	['GN', msg('Game name')],
+	['EV', msg('Event')],
+	['RO', msg('Round')],
+	['DT', msg('Date')],
+	['PC', msg('Place')],
+	['PB', msg('Black')],
+	['BR', msg('Black rank')],
+	['PW', msg('White')],
+	['WR', msg('White rank')],
+	['KM', msg('Komi')],
+	['HA', msg('Handicap')],
+	['RU', msg('Rules')],
+	['RE', msg('Result')],
+	['SO', msg('Source')],
 ];
 
 /** How long each move of a record played through stays on the board before the next, in ms. */
@@ -385,16 +386,18 @@ export class Session {
 				this.load('');
 			} else if (!(n >= 1 && n <= games.length)) {
 				throw new Error(
-					games.length
-						? `this block holds ${games.length} game${games.length === 1 ? '' : 's'}; there is no game ${this.opts.game}.`
-						: `this block holds no game yet, so there is no game ${this.opts.game}.`,
+					games.length === 1
+						? t('this block holds 1 game; there is no game {game}.', { game: this.opts.game ?? '' })
+						: games.length
+							? t('this block holds {count} games; there is no game {game}.', { count: games.length, game: this.opts.game ?? '' })
+							: t('this block holds no game yet, so there is no game {game}.', { game: this.opts.game ?? '' }),
 				);
 			} else {
 				this.range = games[n - 1];
 				this.hasGame = true;
 				const game = this.rest.slice(this.range[0], this.range[1]);
 				// (cut short: what follows it in the block would count as part of it)
-				if (!isClosed(game)) this.fixed = 'the SGF in this block has no closing parenthesis, so it can be looked at but not edited.';
+				if (!isClosed(game)) this.fixed = t('the SGF in this block has no closing parenthesis, so it can be looked at but not edited.');
 				this.load(game);
 			}
 		} catch (e) {
@@ -428,7 +431,7 @@ export class Session {
 		let root: SgfNode | undefined;
 		if (sgf) {
 			root = parseSgf(sgf)[0];
-			if (!root) throw new Error('this does not look like SGF.');
+			if (!root) throw new Error(t('this does not look like SGF.'));
 		} else {
 			const size = parseSize(this.opts.size) ?? [this.host.settings.boardSize, this.host.settings.boardSize];
 			root = newNode(null, {
@@ -890,8 +893,8 @@ export class Session {
 		const hint =
 			cur === this.home && this.problem && !/\b(black|white)\b/i.test(text)
 				? toPlay === BLACK
-					? 'Black to play'
-					: 'White to play'
+					? t('Black to play')
+					: t('White to play')
 				: '';
 		return {
 			w,

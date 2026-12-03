@@ -644,6 +644,10 @@
 			// (not in Obsidian's typings: the community plugins, by id)
 			this.plugins = { enabledPlugins: new Set(), plugins: {}, getPlugin(id) { return this.plugins[id] ?? null; } };
 			this.workspace = new Workspace(this);
+			// (the vault's own corner of the browser's storage, on this device)
+			const local = new Map();
+			this.loadLocalStorage = (key) => (local.has(key) ? local.get(key) : null);
+			this.saveLocalStorage = (key, data) => { if (data === undefined || data === null) local.delete(key); else local.set(key, data); };
 			this.vault.on('modify', (f) => {
 				for (const v of this.workspace._markdownViews(f.path)) if (!v._saving) v._external(this.vault.files.get(f.path).data);
 			});
@@ -923,6 +927,8 @@
 		setIcon: () => {}, setTooltip: () => {},
 		debounce: (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; },
 		Platform: { isMobile: false, isDesktop: true },
+		// (Obsidian's language: as a test sets it, English otherwise)
+		getLanguage: () => window.__obsidian._language ?? 'en',
 		requireApiVersion: () => true,
 		_icons: icons,
 	};

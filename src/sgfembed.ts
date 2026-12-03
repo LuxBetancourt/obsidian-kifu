@@ -11,6 +11,7 @@ import type KifuPlugin from './main';
 import { mountDetached } from './linked';
 import { moveFragment } from './options';
 import { loadGame, refreshGame } from './store';
+import { t } from './i18n';
 
 /** What Obsidian hands an embed of a file type it has been told about. (Not in its typings.) */
 interface EmbedContext {
@@ -71,7 +72,7 @@ class SgfEmbed extends Component {
 		el.empty();
 		el.addClass('kifu-linked');
 		const body = `sgf: ${this.#file.path}` + (this.#move ? `\nmove: ${this.#move}` : '');
-		const s = mountDetached(this, el, plugin, this.#notePath, body, this.#file.path, `this board is an embedded SGF file. To edit it, open the file itself, or show it with a kifu block: sgf: [[${this.#file.basename}]].`);
+		const s = mountDetached(this, el, plugin, this.#notePath, body, this.#file.path, t('this board is an embedded SGF file. To edit it, open the file itself, or show it with a kifu block: sgf: [[{file}]].', { file: this.#file.basename }));
 		await loadGame(plugin.app, s);
 		s.emit();
 		// the file changes (another program, or a block that edits it): so does the board

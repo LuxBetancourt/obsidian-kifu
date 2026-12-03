@@ -3,6 +3,8 @@
 import type { ArrowStyle, Highlight } from './ui/boardsvg';
 
 export interface KifuSettings {
+	/** The language of the plugin's texts: 'auto' (Obsidian's) or one of LANGUAGES (src/i18n.ts). */
+	language: string;
 	/** 1 = 100 %. Per board: `scale:`. */
 	scale: number;
 	/** White paper with black ink, or the colours of the current theme. Per board: `style:`. */
@@ -48,6 +50,7 @@ export interface KifuSettings {
 }
 
 export const DEFAULT_SETTINGS: KifuSettings = {
+	language: 'auto',
 	scale: 1,
 	style: 'paper',
 	coords: false,

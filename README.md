@@ -386,6 +386,8 @@ Option lines come first in the block, one per line, before any SGF.
 
 **Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether the last move gets a ring, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, where the panel opens and whether unlocking brings it forward, whether to ask about moves played on a locked board, and the keys of the tools. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
 
+**Language:** Kifu's buttons, menus, messages and settings come in English, Japanese, Simplified and Traditional Chinese, Korean, French, German and Spanish. They follow Obsidian's language (English where Kifu has not got it); **Settings → Kifu → Language** picks another, and the change shows at once. All but English are AI translations, and may have mistakes. What you write in a block stays as it is in every language: option lines (`scale: 80%`, `view: top-right`) and SGF.
+
 **What's new:** once after each update, a window shows the new features, each with a short animation (loaded from the plugin's page on GitHub when the window opens). A fresh install shows nothing. Turn it off under **Settings → Kifu → Updates**, or with the link at the bottom of the window.
 
 ## Changing the look
@@ -404,8 +406,8 @@ The drawing is plain SVG coloured by CSS variables, so a snippet can restyle it:
 
 ## Speed
 
-- The whole plugin is one file of about 140 kB with no libraries in it.
-- Starting Obsidian only *registers* things: nothing is read, parsed or drawn, and no settings file is opened, until a board is actually on screen. In the test page, loading the file takes about 4 ms and starting the plugin under half a millisecond; in Obsidian itself, with its caches warm, loading and starting it again takes 20–50 ms.
+- The whole plugin is one file of about 345 kB with no libraries in it; some 145 kB of that is its translations, of which only the language in use is ever unpacked.
+- Starting Obsidian only *registers* things: nothing is read, parsed or drawn, and no settings file is opened, until a board is actually on screen. In the test page, loading the file takes about 5 ms and starting the plugin about half a millisecond; in Obsidian itself, with its caches warm, loading and starting it again takes 20–50 ms.
 - A board is around fifteen SVG nodes however many stones it has (all stones of one colour share a path), plus one per label; its buttons are not made until the pointer comes over it. Drawing one takes under a millisecond, a full board with 180 numbered stones about 2 ms, and a step through such a game a quarter of a millisecond. A note of 320 problems opens in under 100 ms.
 - In Live Preview, the plugin's editor extension costs nothing measurable per keystroke or cursor move, with or without links in the note.
 
@@ -446,6 +448,7 @@ npm run lint           # Obsidian's own lint rules
 ```
 
 - `tests/*.test.ts` — unit tests. `markdown.test.ts` checks the code that finds and rewrites a block against a CommonMark parser on thousands of generated notes.
+- `i18n/<language>.json` — the translations, from English. `node i18n.mjs` (the build and `npm test` run it) gathers the texts the plugin shows, the first argument of each `t()` or `msg()` in `src/`, and packs the translations into `src/i18n-packed.ts`; `--check` fails when a language lacks a text or has lost a `{name}` of one, and `--catalog FILE` writes the texts with where each is used, for translating. `tests/i18n.test.ts` fails on a text with no translation.
 - `tests/harness/obsidian-mock.js` — the stand-in for the Obsidian API; `cm-lp.ts` — Live Preview on a real CodeMirror 6.
 - `tests/harness/touch.mjs` — taps on tablet and phone profiles, in WebKit (once: `npx playwright install webkit`) and Chromium.
 - `tests/harness/interact.mjs`, `editor.mjs`, `identity.mjs` — the scenarios (the last one is all about boards that read the same, notes rearranged under a board, panes that are behind, and writes that fail); `ONLY='pattern'` in the environment runs the scenarios whose names match. `perf.mjs` — timings (startup, a board, a note of 320 problems, what the editor extension costs per keystroke in a large note); `profile.mjs` — CPU profiles of those paths, with the functions named (it builds an unminified bundle for itself); `shots.mjs`, `docs.mjs` — pictures; `whatsnew.mjs` — the animations of the *What's new* window (needs ffmpeg).

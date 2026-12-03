@@ -1,4 +1,5 @@
 import {
+	Command,
 	Editor,
 	FuzzySuggestModal,
 	Keymap,
@@ -16,6 +17,7 @@ import {
 	TFolder,
 	WorkspaceLeaf,
 	addIcon,
+	getLanguage,
 	requestUrl,
 } from 'obsidian';
 import { BLOCK_LANG, DEFAULT_SETTINGS, HANDBACK, KifuSettings, VIEW_TYPE } from './config';
@@ -28,7 +30,7 @@ import { linkedBoards } from './livelinks';
 import { BASES_VIEW, KifuBasesView } from './basesview';
 import { readSgfLink } from './sgflink';
 import { ServerTarget, readDgs, readFox, readGoQuest } from './servers';
-import { OgsKind, OgsTarget, ogsApi, ogsPage, ogsTarget, readOgsGame, readOgsPuzzle } from './ogs';
+import { OgsKind, OgsTarget, ogsApi, ogsName, ogsPage, ogsTarget, readOgsGame, readOgsPuzzle } from './ogs';
 import { composeBlock, parseBlock, setOption } from './options';
 import { KifuSettingTab, sanitize } from './settings';
 import { Outcome, RETRY_WAITS, SaveHooks, Seen, blockUnder, editorTexts, editorsHold, evidence, loadGame, read, refreshGame, rewriteBlocks, saveSession } from './store';
@@ -43,6 +45,7 @@ import { TREE_ICON } from './ui/dom';
 import { TreePanel } from './ui/panel';
 import { addLookItems } from './ui/lookmenu';
 import { PanelPlace } from './panelplace';
+import { initLanguage, language, msg, setLanguage, t } from './i18n';
 
 /**
  * How long an unlocked board waits after the last edit before writing it. Writing
@@ -114,6 +117,7 @@ export default class KifuPlugin extends Plugin implements Host {
 	 * tells Obsidian what exists. The work happens the first time a board is shown.
 	 */
 	onload(): void {
+		initLanguage(this.app, getLanguage());
 		addIcon('kifu-tree', TREE_ICON);
 		this.registerMarkdownCodeBlockProcessor(BLOCK_LANG, (source, el, ctx) => this.#renderBlock(source, el, ctx));
 		// ![](link) to OGS or goproblems.com: a board, in the reading view and in Live Preview
@@ -123,12 +127,12 @@ export default class KifuPlugin extends Plugin implements Host {
 		registerSgfEmbeds(this);
 		// a Bases view: the notes of a base as cards, each with its first board
 		this.registerBasesView(BASES_VIEW, {
-			name: 'Kifu boards',
+			name: t('Kifu boards'),
 			icon: 'kifu-tree',
 			factory: (controller, el) => new KifuBasesView(controller, el, this),
 			options: () => [
-				{ type: 'slider', key: 'boardScale', displayName: 'Board size', min: 30, max: 150, step: 5, default: 60 },
-				{ type: 'toggle', key: 'playable', displayName: 'Playable boards', default: true },
+				{ type: 'slider', key: 'boardScale', displayName: t('Board size'), min: 30, max: 150, step: 5, default: 60 },
+				{ type: 'toggle', key: 'playable', displayName: t('Playable boards'), default: true },
 			],
 		});
 		this.registerView(VIEW_TYPE, (leaf) => new TreePanel(leaf, this));
@@ -140,44 +144,44 @@ export default class KifuPlugin extends Plugin implements Host {
 			// (another plugin opens SGF files already: it keeps them)
 		}
 		this.addSettingTab(new KifuSettingTab(this.app, this));
-		this.addCommand({
+		this.#command({
 			id: 'insert-board',
-			name: 'Insert board',
+			name: msg('Insert board'),
 			editorCallback: (editor, ctx) => this.#insertEmpty(editor, '', ctx.file?.path ?? ''),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'insert-sgf',
-			name: 'Insert board from an SGF file',
+			name: msg('Insert board from an SGF file'),
 			editorCallback: (editor, ctx) => this.#insertSgf(editor, ctx.file?.path ?? ''),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'import-goproblems',
-			name: 'Import a problem from goproblems.com',
+			name: msg('Import a problem from goproblems.com'),
 			editorCallback: (editor) => this.#promptImport(editor),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'import-ogs',
-			name: 'Import a game or puzzle from online-go.com',
+			name: msg('Import a game or puzzle from online-go.com'),
 			editorCallback: (editor) => this.#promptOgs(editor),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'import-senseis',
-			name: "Import a diagram from Sensei's Library",
+			name: msg("Import a diagram from Sensei's Library"),
 			editorCallback: (editor) => this.#promptSenseis(editor),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'import-josekipedia',
-			name: 'Import a joseki from Josekipedia',
+			name: msg('Import a joseki from Josekipedia'),
 			editorCallback: (editor) => this.#promptJoseki(editor),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'migrate-to-sgf',
-			name: 'Move the focused board to an SGF file',
+			name: msg('Move the focused board to an SGF file'),
 			callback: () => void this.#migrateToSgf(),
 		});
-		this.addCommand({
+		this.#command({
 			id: 'show-tree',
-			name: 'Show move tree',
+			name: msg('Show move tree'),
 			callback: () => void this.showPanel(true),
 		});
 		this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, info) => this.#editorMenu(menu, editor, info.file?.path ?? '')));
@@ -198,7 +202,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		this.registerEvent(
 			this.app.workspace.on('file-menu', (menu, file, source) => {
 				if (source !== 'file-explorer-context-menu' || !(file instanceof TFolder)) return;
-				menu.addItem((item) => item.setSection('action-primary').setIcon('kifu-tree').setTitle('New SGF').onClick((evt) => void this.#newSgf(file, evt)));
+				menu.addItem((item) => item.setSection('action-primary').setIcon('kifu-tree').setTitle(t('New SGF')).onClick((evt) => void this.#newSgf(file, evt)));
 			}),
 		);
 		this.app.workspace.onLayoutReady(() => this.#navigatorMenu());
@@ -229,7 +233,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 		const off = menus.registerFolderMenu(({ addItem, folder }) => {
 			if (!(folder instanceof TFolder)) return;
-			addItem((item) => item.setIcon('kifu-tree').setTitle('New SGF').onClick((evt) => void this.#newSgf(folder, evt)));
+			addItem((item) => item.setIcon('kifu-tree').setTitle(t('New SGF')).onClick((evt) => void this.#newSgf(folder, evt)));
 		});
 		if (typeof off === 'function') this.register(off);
 	}
@@ -238,13 +242,14 @@ export default class KifuPlugin extends Plugin implements Host {
 	async #newSgf(folder: TFolder, evt: MouseEvent | KeyboardEvent): Promise<void> {
 		await this.settingsLoaded();
 		const base = folder.isRoot() ? '' : `${folder.path}/`;
-		let path = `${base}Untitled.sgf`;
-		for (let n = 1; this.app.vault.getAbstractFileByPath(path); n++) path = `${base}Untitled ${n}.sgf`;
+		const untitled = t('Untitled');
+		let path = `${base}${untitled}.sgf`;
+		for (let n = 1; this.app.vault.getAbstractFileByPath(path); n++) path = `${base}${untitled} ${n}.sgf`;
 		try {
 			const file = await this.app.vault.create(path, `(;GM[1]FF[4]CA[UTF-8]SZ[${this.settings.boardSize}])\n`);
 			await this.app.workspace.getLeaf(Keymap.isModEvent(evt)).openFile(file);
 		} catch (e) {
-			new Notice(`Kifu: could not create ${path}.`);
+			new Notice('Kifu: ' + t('could not create {file}.', { file: path }));
 			console.error('Kifu: new SGF file', e);
 		}
 	}
@@ -275,11 +280,11 @@ export default class KifuPlugin extends Plugin implements Host {
 	/** In the reading view an embedded link is an image: one to OGS or goproblems.com becomes a board. */
 	#linkBoards(el: HTMLElement, ctx: MarkdownPostProcessorContext): void {
 		for (const img of Array.from(el.querySelectorAll('img[src]'))) {
-			const t = linkTarget(img.getAttribute('src') ?? '');
-			if (!t) continue;
+			const target = linkTarget(img.getAttribute('src') ?? '');
+			if (!target) continue;
 			const host = el.createDiv({ cls: 'kifu-linked-embed' });
 			img.replaceWith(host);
-			ctx.addChild(new LinkedBoard(host, this, t, ctx.sourcePath, ctx));
+			ctx.addChild(new LinkedBoard(host, this, target, ctx.sourcePath, ctx));
 		}
 	}
 
@@ -288,9 +293,9 @@ export default class KifuPlugin extends Plugin implements Host {
 		new ImportPrompt(
 			this,
 			{
-				title: 'Import a problem from goproblems.com',
-				desc: 'Its number, or a link to it.',
-				wrong: "That is not a problem number, or a link to a problem's page. (A time trial, a rush, a collection test, a tournament or an invasion is a session, not a problem: take the link from the problem's own page.)",
+				title: t('Import a problem from goproblems.com'),
+				desc: t('Its number, or a link to it.'),
+				wrong: t("That is not a problem number, or a link to a problem's page. (A time trial, a rush, a collection test, a tournament or an invasion is a session, not a problem: take the link from the problem's own page.)"),
 				parse: (text) => problemId(text),
 			},
 			(id) => void this.#importProblem(editor, id),
@@ -302,25 +307,25 @@ export default class KifuPlugin extends Plugin implements Host {
 		new ImportPrompt(
 			this,
 			{
-				title: 'Import from online-go.com',
-				desc: 'Its number, or a link to it.',
-				wrong: 'That is not a number, or a link to a game, review or puzzle on online-go.com.',
-				kinds: { game: 'Game', review: 'Review or demo board', puzzle: 'Puzzle' },
+				title: t('Import from online-go.com'),
+				desc: t('Its number, or a link to it.'),
+				wrong: t('That is not a number, or a link to a game, review or puzzle on online-go.com.'),
+				kinds: { game: t('Game'), review: t('Review or demo board'), puzzle: t('Puzzle') },
 				kindOf: (text) => (/^#?\d+$/.test(text.trim()) ? null : (ogsTarget(text, 'game')?.kind ?? null)),
 				parse: (text, kind) => ogsTarget(text, kind as OgsKind),
 			},
-			(t) => void this.#importOgs(editor, t),
+			(target) => void this.#importOgs(editor, target),
 		).open();
 	}
 
 	/** Fetch a game, review or puzzle from OGS and put it where the cursor is, with a link back to it. */
-	async #importOgs(editor: Editor, t: OgsTarget): Promise<void> {
-		const name = `${t.kind === 'game' ? 'game' : t.kind === 'review' ? 'review' : 'puzzle'} ${t.id}`;
+	async #importOgs(editor: Editor, target: OgsTarget): Promise<void> {
+		const name = ogsName(target);
 		try {
-			const { sgf, about } = await this.#getOgs(t);
-			insertBlock(editor, (t.kind === 'puzzle' ? 'problem: yes\n' : '') + sgf, `[OGS ${name}](${ogsPage(t)})` + (about ? ` · ${about}` : ''));
+			const { sgf, about } = await this.#getOgs(target);
+			insertBlock(editor, (target.kind === 'puzzle' ? 'problem: yes\n' : '') + sgf, `[OGS ${name}](${ogsPage(target)})` + (about ? ` · ${about}` : ''));
 		} catch (e) {
-			new Notice(`Kifu: ${e instanceof ImportError ? e.message : `importing OGS ${name} failed.`}`);
+			new Notice('Kifu: ' + (e instanceof ImportError ? e.message : t('importing OGS {what} failed.', { what: name })));
 			if (!(e instanceof ImportError)) console.error('Kifu: import from OGS', e);
 		}
 	}
@@ -337,7 +342,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			if (key) headers['X-Api-Key'] = key;
 			res = await requestUrl({ url: problemApi(id), headers, throw: false });
 		} catch {
-			throw new ImportError('could not reach goproblems.com. Are you online?');
+			throw new ImportError(t('could not reach {site}. Are you online?', { site: 'goproblems.com' }));
 		}
 		const answer = res;
 		return readProblem(id, answer.status, () => answer.json, !!key);
@@ -355,20 +360,20 @@ export default class KifuPlugin extends Plugin implements Host {
 			} catch {
 				// (keep the whole link)
 			}
-			throw new ImportError(`could not reach ${host}. Are you online, and is the server running?`);
+			throw new ImportError(t('could not reach {site}. Are you online, and is the server running?', { site: host }));
 		}
 		const answer = res;
 		return readSgfLink(url, answer.status, () => answer.arrayBuffer);
 	}
 
 	/** Ask Josekipedia for the nodes along a path, one request a move. */
-	#getJoseki(t: JosekiTarget): Promise<Fetched & { moves: number }> {
-		return fetchJoseki(t, async (id) => {
+	#getJoseki(target: JosekiTarget): Promise<Fetched & { moves: number }> {
+		return fetchJoseki(target, async (id) => {
 			let res;
 			try {
 				res = await requestUrl({ url: josekiApi(id), throw: false });
 			} catch {
-				throw new ImportError('could not reach Josekipedia. Are you online?');
+				throw new ImportError(t('could not reach {site}. Are you online?', { site: 'Josekipedia' }));
 			}
 			return { status: res.status, text: res.status === 200 ? res.text : '' };
 		});
@@ -389,7 +394,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			try {
 				res = await requestUrl({ url, throw: false });
 			} catch {
-				throw new ImportError("could not reach Sensei's Library. Are you online?");
+				throw new ImportError(t('could not reach {site}. Are you online?', { site: "Sensei's Library" }));
 			}
 			// (the site serves its pages in Latin-1)
 			return { status: res.status, html: res.status === 200 ? new TextDecoder('iso-8859-1').decode(res.arrayBuffer) : '' };
@@ -401,13 +406,13 @@ export default class KifuPlugin extends Plugin implements Host {
 		return page;
 	}
 
-	async #getSenseis(t: SenseisTarget): Promise<Fetched> {
-		const page = await this.#readSenseisPage(t.url);
+	async #getSenseis(target: SenseisTarget): Promise<Fetched> {
+		const page = await this.#readSenseisPage(target.url);
 		const html = page.html;
-		const file = senseisDiagramUrl(t, page.status, html);
+		const file = senseisDiagramUrl(target, page.status, html);
 		const title = senseisTitle(html);
-		const sgf = tidySenseisSgf(await this.#getSgfFile(file), senseisPage(t));
-		return { sgf, about: [title, `diagram ${t.diagram}`].filter(Boolean).join(', ') };
+		const sgf = tidySenseisSgf(await this.#getSgfFile(file), senseisPage(target));
+		return { sgf, about: [title, `diagram ${target.diagram}`].filter(Boolean).join(', ') };
 	}
 
 	/** Ask which page of Sensei's Library (and which of its diagrams) to import, then import it. */
@@ -415,22 +420,22 @@ export default class KifuPlugin extends Plugin implements Host {
 		new ImportPrompt(
 			this,
 			{
-				title: "Import a diagram from Sensei's Library",
-				desc: 'A link to the page, or its name; with #2, #3… for a diagram other than the first.',
-				wrong: "That is not a link to a page on Sensei's Library.",
+				title: t("Import a diagram from Sensei's Library"),
+				desc: t('A link to the page, or its name; with #2, #3… for a diagram other than the first.'),
+				wrong: t("That is not a link to a page on Sensei's Library."),
 				parse: (text) => senseisTarget(text),
 			},
-			(t) => void this.#importSenseis(editor, t),
+			(target) => void this.#importSenseis(editor, target),
 		).open();
 	}
 
 	/** Fetch a diagram from Sensei's Library and put it where the cursor is, with a link back to its page. */
-	async #importSenseis(editor: Editor, t: SenseisTarget): Promise<void> {
+	async #importSenseis(editor: Editor, target: SenseisTarget): Promise<void> {
 		try {
-			const { sgf, about } = await this.#getSenseis(t);
-			insertBlock(editor, sgf, `[Sensei's Library](${senseisPage(t)})${about ? ` · ${about}` : ''}`);
+			const { sgf, about } = await this.#getSenseis(target);
+			insertBlock(editor, sgf, `[Sensei's Library](${senseisPage(target)})${about ? ` · ${about}` : ''}`);
 		} catch (e) {
-			new Notice(`Kifu: ${e instanceof ImportError ? e.message : `importing ${t.url} failed.`}`);
+			new Notice('Kifu: ' + (e instanceof ImportError ? e.message : t('importing {url} failed.', { url: target.url })));
 			if (!(e instanceof ImportError)) console.error("Kifu: import from Sensei's Library", e);
 		}
 	}
@@ -440,50 +445,50 @@ export default class KifuPlugin extends Plugin implements Host {
 		new ImportPrompt(
 			this,
 			{
-				title: 'Import a joseki from Josekipedia',
-				desc: 'A link to the position (or its moves, as the link has them after #path:).',
-				wrong: 'That is not a link to a position on Josekipedia.',
+				title: t('Import a joseki from Josekipedia'),
+				desc: t('A link to the position (or its moves, as the link has them after #path:).'),
+				wrong: t('That is not a link to a position on Josekipedia.'),
 				parse: (text) => josekiTarget(text),
 			},
-			(t) => void this.#importJoseki(editor, t),
+			(target) => void this.#importJoseki(editor, target),
 		).open();
 	}
 
 	/** Fetch a Josekipedia position and put it where the cursor is, with a link back to it. */
-	async #importJoseki(editor: Editor, t: JosekiTarget): Promise<void> {
+	async #importJoseki(editor: Editor, target: JosekiTarget): Promise<void> {
 		try {
-			const got = await this.#getJoseki(t);
-			insertBlock(editor, josekiBody(got), `[Josekipedia](${t.url}) · ${got.about}`);
+			const got = await this.#getJoseki(target);
+			insertBlock(editor, josekiBody(got), `[Josekipedia](${target.url}) · ${got.about}`);
 		} catch (e) {
-			new Notice(`Kifu: ${e instanceof ImportError ? e.message : `importing ${t.url} failed.`}`);
+			new Notice('Kifu: ' + (e instanceof ImportError ? e.message : t('importing {url} failed.', { url: target.url })));
 			if (!(e instanceof ImportError)) console.error('Kifu: import from Josekipedia', e);
 		}
 	}
 
 	/** Fetch a game from Dragon Go Server, Fox or GoQuest. */
-	async #getServerGame(t: ServerTarget): Promise<string> {
+	async #getServerGame(target: ServerTarget): Promise<string> {
 		let res;
 		try {
-			res = await requestUrl({ url: t.api, throw: false });
+			res = await requestUrl({ url: target.api, throw: false });
 		} catch {
-			throw new ImportError(`could not reach ${new URL(t.api).host}. Are you online?`);
+			throw new ImportError(t('could not reach {site}. Are you online?', { site: new URL(target.api).host }));
 		}
 		const answer = res;
-		if (t.server === 'dgs') return readDgs(t, answer.status, () => answer.arrayBuffer);
-		if (t.server === 'fox') return readFox(t, answer.status, () => answer.text);
-		return readGoQuest(t, answer.status, () => answer.text);
+		if (target.server === 'dgs') return readDgs(target, answer.status, () => answer.arrayBuffer);
+		if (target.server === 'fox') return readFox(target, answer.status, () => answer.text);
+		return readGoQuest(target, answer.status, () => answer.text);
 	}
 
 	/** Ask OGS for a game, review or puzzle. */
-	async #getOgs(t: OgsTarget): Promise<Fetched> {
+	async #getOgs(target: OgsTarget): Promise<Fetched> {
 		let res;
 		try {
-			res = await requestUrl({ url: ogsApi(t), headers: { accept: t.kind === 'puzzle' ? 'application/json' : 'application/x-go-sgf' }, throw: false });
+			res = await requestUrl({ url: ogsApi(target), headers: { accept: target.kind === 'puzzle' ? 'application/json' : 'application/x-go-sgf' }, throw: false });
 		} catch {
-			throw new ImportError('could not reach OGS (online-go.com). Are you online?');
+			throw new ImportError(t('could not reach {site}. Are you online?', { site: 'OGS (online-go.com)' }));
 		}
 		const answer = res;
-		return t.kind === 'puzzle' ? readOgsPuzzle(t, answer.status, () => answer.json) : readOgsGame(t, answer.status, answer.status === 200 ? answer.text : '');
+		return target.kind === 'puzzle' ? readOgsPuzzle(target, answer.status, () => answer.json) : readOgsGame(target, answer.status, answer.status === 200 ? answer.text : '');
 	}
 
 	/** Boards drawn from links, and when what they show was fetched: kept a few minutes, so a note shown again does not ask again. */
@@ -495,27 +500,27 @@ export default class KifuPlugin extends Plugin implements Host {
 	#detached = new Set<Session>();
 
 	/** What a board drawn from a link shows: a block's text, made from what the site sent. */
-	fetchLinked(t: LinkTarget): Promise<string> {
-		const hit = this.#linked.get(t.url);
+	fetchLinked(target: LinkTarget): Promise<string> {
+		const hit = this.#linked.get(target.url);
 		if (hit && Date.now() - hit.at < LINK_KEEP) return hit.body;
 		const body = (async () => {
-			if (t.site === 'goproblems') return 'problem: yes\n' + (await this.#getProblem(t.id)).sgf;
+			if (target.site === 'goproblems') return 'problem: yes\n' + (await this.#getProblem(target.id)).sgf;
 			// (a timed session there: nothing to fetch; the line in the board's place says why)
-			if (t.site === 'goproblems-session') throw new ImportError(sessionMessage(t.kind));
-			if (t.site === 'sgf') return this.#getSgfFile(t.url);
-			if (t.site === 'server') return this.#getServerGame(t.server);
-			if (t.site === 'josekipedia') return josekiBody(await this.#getJoseki(t.joseki));
-			if (t.site === 'senseis') return (await this.#getSenseis(t.senseis)).sgf;
-			const { sgf } = await this.#getOgs(t.ogs);
-			return (t.ogs.kind === 'puzzle' ? 'problem: yes\n' : '') + sgf;
+			if (target.site === 'goproblems-session') throw new ImportError(sessionMessage(target.kind));
+			if (target.site === 'sgf') return this.#getSgfFile(target.url);
+			if (target.site === 'server') return this.#getServerGame(target.server);
+			if (target.site === 'josekipedia') return josekiBody(await this.#getJoseki(target.joseki));
+			if (target.site === 'senseis') return (await this.#getSenseis(target.senseis)).sgf;
+			const { sgf } = await this.#getOgs(target.ogs);
+			return (target.ogs.kind === 'puzzle' ? 'problem: yes\n' : '') + sgf;
 		})();
 		// (what was fetched long ago goes as new links come, so the cache does not grow for ever)
 		const now = Date.now();
 		for (const [url, e] of this.#linked) if (now - e.at >= LINK_KEEP) this.#linked.delete(url);
-		this.#linked.set(t.url, { at: now, body });
+		this.#linked.set(target.url, { at: now, body });
 		// (a failure is not kept: the next time it is asked again)
 		body.catch(() => {
-			if (this.#linked.get(t.url)?.body === body) this.#linked.delete(t.url);
+			if (this.#linked.get(target.url)?.body === body) this.#linked.delete(target.url);
 		});
 		return body;
 	}
@@ -532,7 +537,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			const { sgf, about } = await this.#getProblem(id);
 			insertBlock(editor, 'problem: yes\n' + sgf, `[goproblems.com #${id}](${problemUrl(id)})` + (about ? ` · ${about}` : ''));
 		} catch (e) {
-			new Notice(`Kifu: ${e instanceof ImportError ? e.message : `importing problem ${id} failed.`}`);
+			new Notice('Kifu: ' + (e instanceof ImportError ? e.message : t('importing problem {id} failed.', { id })));
 			if (!(e instanceof ImportError)) console.error('Kifu: import from goproblems.com', e);
 		}
 	}
@@ -568,7 +573,7 @@ export default class KifuPlugin extends Plugin implements Host {
 	async #migrateToSgf(): Promise<void> {
 		const s = this.activeSession;
 		if (!s) {
-			new Notice('Kifu: no board is in focus. Click a board first, then run this command.');
+			new Notice('Kifu: ' + t('no board is in focus. Click a board first, then run this command.'));
 			return;
 		}
 		const why = this.#cantMigrate(s);
@@ -578,11 +583,11 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 		const file = this.app.vault.getAbstractFileByPath(s.notePath);
 		if (!(file instanceof TFile)) {
-			new Notice("Kifu: can't find this board's note.");
+			new Notice('Kifu: ' + t("can't find this board's note."));
 			return;
 		}
 		if (file.extension.toLowerCase() !== 'md') {
-			new Notice('Kifu: this board is not in a note, so its game can not be moved to a file.');
+			new Notice('Kifu: ' + t('this board is not in a note, so its game can not be moved to a file.'));
 			return;
 		}
 
@@ -591,7 +596,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		if (s.dirtyTree || s.dirtyHeader) {
 			const out = await saveSession(this.app, s, this.#hooks);
 			if (out !== 'ok') {
-				new Notice("Kifu: couldn't save this board, so it was not moved to a file.");
+				new Notice('Kifu: ' + t("couldn't save this board, so it was not moved to a file."));
 				return;
 			}
 		}
@@ -601,7 +606,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		try {
 			sgfFile = await this.#createSgfNear(s.notePath, game.endsWith('\n') ? game : game + '\n');
 		} catch (e) {
-			new Notice('Kifu: could not create the SGF file.');
+			new Notice('Kifu: ' + t('could not create the SGF file.'));
 			console.error('Kifu: migrate, create file', e);
 			return;
 		}
@@ -631,7 +636,7 @@ export default class KifuPlugin extends Plugin implements Host {
 				const found = this.#ourBlock(note, s);
 				if (!found) {
 					await undo();
-					new Notice("Kifu: couldn't tell which block this board is. Click the board again, then retry.");
+					new Notice('Kifu: ' + t("couldn't tell which block this board is. Click the board again, then retry."));
 					return;
 				}
 				const body = bodyLines(found.block, rewrite(found.block.body));
@@ -652,25 +657,25 @@ export default class KifuPlugin extends Plugin implements Host {
 				});
 				if (!changed) {
 					await undo();
-					new Notice("Kifu: couldn't tell which block this board is. Open its note, then retry.");
+					new Notice('Kifu: ' + t("couldn't tell which block this board is. Open its note, then retry."));
 					return;
 				}
 			}
 		} catch (e) {
 			await undo();
-			new Notice('Kifu: the note could not be changed, so nothing was moved.');
+			new Notice('Kifu: ' + t('the note could not be changed, so nothing was moved.'));
 			console.error('Kifu: migrate, rewrite block', e);
 			return;
 		}
-		new Notice(`Kifu: this board now reads from ${sgfFile.path}.`);
+		new Notice('Kifu: ' + t('this board now reads from {file}.', { file: sgfFile.path }));
 	}
 
 	/** Why the focused board can not be moved to a file ('' reason, or null when it can). */
 	#cantMigrate(s: Session): string | null {
-		if (s.gone) return 'this board is no longer in its note.';
-		if (s.link) return 'this board was brought in from a link, so it is not part of a note.';
-		if (s.fileView || s.fileRef) return 'this board already reads its game from an SGF file.';
-		if (!s.ready || s.error) return 'this board has no game to move yet.';
+		if (s.gone) return t('this board is no longer in its note.');
+		if (s.link) return t('this board was brought in from a link, so it is not part of a note.');
+		if (s.fileView || s.fileRef) return t('this board already reads its game from an SGF file.');
+		if (!s.ready || s.error) return t('this board has no game to move yet.');
 		if (s.fixed) return s.fixed;
 		return null;
 	}
@@ -735,21 +740,21 @@ export default class KifuPlugin extends Plugin implements Host {
 		type Entry = { title: string; flat: string; run: () => void; checked?: boolean; disabled?: boolean };
 		const entries: Entry[] = [
 			...MENU_SIZES.map((n) => ({
-				title: `Insert ${n} × ${n} board`,
-				flat: `Insert ${n} × ${n} Kifu board`,
+				title: t('Insert {size} board', { size: `${n} × ${n}` }),
+				flat: t('Insert {size} Kifu board', { size: `${n} × ${n}` }),
 				run: () => void this.#insertSized(editor, n, from),
 			})),
-			{ title: 'Display SGF file…', flat: 'Display SGF file with Kifu…', run: () => this.#insertSgf(editor, from) },
+			{ title: t('Display SGF file…'), flat: t('Display SGF file with Kifu…'), run: () => this.#insertSgf(editor, from) },
 			// (OGS first: it is the more widely used)
-			{ title: 'Import from online-go.com…', flat: 'Import a game or puzzle from online-go.com…', run: () => this.#promptOgs(editor) },
-			{ title: 'Import from goproblems.com…', flat: 'Import a problem from goproblems.com…', run: () => this.#promptImport(editor) },
-			{ title: 'Import from Josekipedia…', flat: 'Import a joseki from Josekipedia…', run: () => this.#promptJoseki(editor) },
-			{ title: "Import from Sensei's Library…", flat: "Import a diagram from Sensei's Library…", run: () => this.#promptSenseis(editor) },
+			{ title: t('Import from online-go.com…'), flat: t('Import a game or puzzle from online-go.com…'), run: () => this.#promptOgs(editor) },
+			{ title: t('Import from goproblems.com…'), flat: t('Import a problem from goproblems.com…'), run: () => this.#promptImport(editor) },
+			{ title: t('Import from Josekipedia…'), flat: t('Import a joseki from Josekipedia…'), run: () => this.#promptJoseki(editor) },
+			{ title: t("Import from Sensei's Library…"), flat: t("Import a diagram from Sensei's Library…"), run: () => this.#promptSenseis(editor) },
 		];
 		const problem = this.#problemEntry(editor, from, board);
 		// (and that board's own look: coordinates, size, colors…)
 		const looks = board && !board.cantEdit && !board.fileView ? board : null;
-		if (problem) entries.push({ title: 'Problem board', flat: 'Kifu problem board', ...problem });
+		if (problem) entries.push({ title: t('Problem board'), flat: t('Kifu problem board'), ...problem });
 		const fill = (i: MenuItem, e: Entry, title: string): void => {
 			i.setTitle(title).onClick(e.run);
 			if (e.checked !== undefined) i.setChecked(e.checked);
@@ -824,7 +829,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			this.#writeTimer = 0;
 			void this.#writeSettings().catch((e: unknown) => console.error('Kifu: could not write settings', e));
 		}
-		for (const t of this.#timers.values()) window.clearTimeout(t.id);
+		for (const timer of this.#timers.values()) window.clearTimeout(timer.id);
 		this.#timers.clear();
 		for (const id of [...this.#carrying.values(), ...this.#late.values()]) window.clearTimeout(id);
 		this.#carrying.clear();
@@ -858,6 +863,10 @@ export default class KifuPlugin extends Plugin implements Host {
 		return (this.#settingsLoad ??= (async () => {
 			try {
 				Object.assign(this.settings, sanitize(await this.loadData()));
+				// (chosen on another device since this one last knew: what was named at start is named again)
+				const was = language();
+				setLanguage(this.settings.language);
+				if (language() !== was) this.languageChanged();
 			} catch (e) {
 				console.error('Kifu: could not read settings', e);
 			}
@@ -942,7 +951,7 @@ export default class KifuPlugin extends Plugin implements Host {
 
 	#newSession(path: string, text: string): Session {
 		const s = new Session(this, path, text);
-		if (/\.canvas$/i.test(path)) s.fixed = 'a board on a canvas card can be played, but not edited.';
+		if (/\.canvas$/i.test(path)) s.fixed = t('a board on a canvas card can be played, but not edited.');
 		s.stamp = Date.now();
 		this.#sessions.push(s);
 		return s;
@@ -1284,7 +1293,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		const link = src.split('|')[0].split('#')[0].trim();
 		// (an embed of a heading or block of the same note has no file name of its own)
 		const file = link ? this.app.metadataCache.getFirstLinkpathDest(link, s.notePath) : null;
-		if (file && file.path !== s.notePath) s.fixed = 'this board is shown through an embed of another note. Open that note itself to edit the board.';
+		if (file && file.path !== s.notePath) s.fixed = t('this board is shown through an embed of another note. Open that note itself to edit the board.');
 	}
 
 	/**
@@ -1308,7 +1317,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			// along with the note itself.
 			const held = editorTexts(this.app, s.notePath);
 			const copy = seen.note;
-			if (held.length && !held.some((t) => sameText(t, copy.text))) {
+			if (held.length && !held.some((h) => sameText(h, copy.text))) {
 				if (s.place) return;
 				ahead = held[0];
 			}
@@ -1420,7 +1429,7 @@ export default class KifuPlugin extends Plugin implements Host {
 
 	async #lastSave(s: Session): Promise<void> {
 		const outcome = await saveSession(this.app, s, this.#hooks);
-		if (outcome === 'failed') new Notice('Kifu: an edit could not be written before closing, and is lost.', 10000);
+		if (outcome === 'failed') new Notice('Kifu: ' + t('an edit could not be written before closing, and is lost.'), 10000);
 	}
 
 	/** A save has been tried. */
@@ -1809,6 +1818,30 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 	}
 
+	/** The commands, each with its name in English (named again when the language changes) and what Obsidian put in front of it. */
+	#commands: { cmd: Command; english: string; prefix: string }[] = [];
+
+	/** Add a command, named (its name marked with msg()) in the language in use. */
+	#command(c: Command): void {
+		const english = c.name;
+		const name = t(english);
+		const cmd = this.addCommand({ ...c, name });
+		// (Obsidian puts the plugin's name in front)
+		this.#commands.push({ cmd, english, prefix: cmd.name.endsWith(name) ? cmd.name.slice(0, cmd.name.length - name.length) : '' });
+	}
+
+	/**
+	 * The Language setting changed (the settings page draws itself again): the commands, the
+	 * boards' buttons and the panel are named again. (Menus and prompts are made as they open.)
+	 */
+	languageChanged(): void {
+		for (const { cmd, english, prefix } of this.#commands) cmd.name = prefix + t(english);
+		this.#refreshAll();
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+			if (leaf.view instanceof TreePanel) leaf.view.relabel();
+		}
+	}
+
 	/** The setting of where the panel opens changed: it goes there. */
 	async panelMoved(): Promise<void> {
 		try {
@@ -1908,22 +1941,25 @@ class KeepPlayedPrompt extends Modal {
 
 	onOpen(): void {
 		const n = this.#count;
-		this.setTitle('Keep the moves you played?');
+		this.setTitle(t('Keep the moves you played?'));
 		this.contentEl.createEl('p', {
-			text: `You played ${n === 1 ? 'a move' : `${n} moves`} on this board while it was locked. Save ${n === 1 ? 'it' : 'them'} as part of the board's moves, or discard ${n === 1 ? 'it' : 'them'} and edit the board as it was.`,
+			text:
+				n === 1
+					? t("You played a move on this board while it was locked. Save it as part of the board's moves, or discard it and edit the board as it was.")
+					: t("You played {count} moves on this board while it was locked. Save them as part of the board's moves, or discard them and edit the board as it was.", { count: n }),
 		});
 		const row = this.contentEl.createDiv({ cls: 'modal-button-container' });
 		const answer = (keep: boolean): void => {
 			this.close();
 			this.#done(keep);
 		};
-		row.createEl('button', { text: 'Always discard' }).addEventListener('click', () => {
+		row.createEl('button', { text: t('Always discard') }).addEventListener('click', () => {
 			this.#plugin.settings.playedMoves = 'discard';
 			void this.#plugin.saveSettings();
 			answer(false);
 		});
-		row.createEl('button', { text: 'Discard' }).addEventListener('click', () => answer(false));
-		const save = row.createEl('button', { cls: 'mod-cta', text: 'Save' });
+		row.createEl('button', { text: t('Discard') }).addEventListener('click', () => answer(false));
+		const save = row.createEl('button', { cls: 'mod-cta', text: t('Save') });
 		save.addEventListener('click', () => answer(true));
 		window.setTimeout(() => save.focus(), 0);
 	}
@@ -1961,30 +1997,30 @@ class ImportPrompt<T> extends Modal {
 			this.#done(what);
 		};
 		new Setting(this.contentEl)
-			.setName('What')
+			.setName(t('What'))
 			.setDesc(o.desc)
-			.addText((t) => {
-				t.setPlaceholder('Number or link').onChange((v) => {
+			.addText((field) => {
+				field.setPlaceholder(t('Number or link')).onChange((v) => {
 					value = v;
 					hint?.setText('');
 					// a link says what it is
 					const k = o.kindOf?.(v);
 					if (k) pickKind?.(k);
 				});
-				t.inputEl.addEventListener('keydown', (ev) => {
+				field.inputEl.addEventListener('keydown', (ev) => {
 					if (ev.key === 'Enter') {
 						ev.preventDefault();
 						go();
 					}
 				});
-				window.setTimeout(() => t.inputEl.focus(), 0);
+				window.setTimeout(() => field.inputEl.focus(), 0);
 			})
-			.addButton((b) => b.setButtonText('Import').setCta().onClick(go));
+			.addButton((b) => b.setButtonText(t('Import')).setCta().onClick(go));
 		const kinds = o.kinds;
 		if (kinds) {
 			new Setting(this.contentEl)
-				.setName('Kind')
-				.setDesc('What a number is. A link says for itself.')
+				.setName(t('Kind'))
+				.setDesc(t('What a number is. A link says for itself.'))
 				.addDropdown((d) => {
 					for (const [k, label] of Object.entries(kinds)) d.addOption(k, label);
 					d.setValue(kind).onChange((v) => {
@@ -2010,7 +2046,7 @@ class SgfPicker extends FuzzySuggestModal<TFile> {
 	constructor(plugin: KifuPlugin, choose: (file: TFile) => void) {
 		super(plugin.app);
 		this.#pick = choose;
-		this.setPlaceholder('Choose an SGF file…');
+		this.setPlaceholder(t('Choose an SGF file…'));
 	}
 
 	getItems(): TFile[] {

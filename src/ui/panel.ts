@@ -11,6 +11,7 @@ import { SgfNode, getMove, getText, pathTo } from '../sgf';
 import { STRIDE, TreeLayout, layoutLine, layoutTree } from '../tree';
 import { clear, el, icon, iconButton, renderComment, setIcon, svg } from './dom';
 import { GameInfoPrompt } from './gameinfo';
+import { t } from '../i18n';
 
 /** Size of one tree cell, and of the stones in it. */
 const CELL = 26;
@@ -62,7 +63,7 @@ export class TreePanel extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Move tree';
+		return t('Move tree');
 	}
 
 	getIcon(): string {
@@ -73,7 +74,7 @@ export class TreePanel extends ItemView {
 		const root = this.contentEl;
 		clear(root);
 		root.classList.add('kifu-panel');
-		this.#empty = el(root, 'div', 'kifu-p-empty', 'Click a board in a note to see its moves here.');
+		this.#empty = el(root, 'div', 'kifu-p-empty', t('Click a board in a note to see its moves here.'));
 		const main = (this.#main = el(root, 'div', 'kifu-p-main'));
 		main.tabIndex = 0;
 
@@ -81,20 +82,20 @@ export class TreePanel extends ItemView {
 		const act = (fn: (s: Session) => void) => () => {
 			if (this.#session) fn(this.#session);
 		};
-		this.#btn.first = iconButton(nav, 'first', 'First position', act((s) => s.first()));
-		this.#btn.prev = iconButton(nav, 'prev', 'Previous move', act((s) => s.prev()));
+		this.#btn.first = iconButton(nav, 'first', t('First position'), act((s) => s.first()));
+		this.#btn.prev = iconButton(nav, 'prev', t('Previous move'), act((s) => s.prev()));
 		this.#pos = el(nav, 'span', 'kifu-p-pos');
-		this.#btn.next = iconButton(nav, 'next', 'Next move', act((s) => s.next()));
-		this.#btn.last = iconButton(nav, 'last', 'End of this line', act((s) => s.last()));
+		this.#btn.next = iconButton(nav, 'next', t('Next move'), act((s) => s.next()));
+		this.#btn.last = iconButton(nav, 'last', t('End of this line'), act((s) => s.last()));
 		el(nav, 'span', 'kifu-p-gap');
-		this.#btn.reveal = iconButton(nav, 'eye', 'Show the saved lines', act((s) => s.setReveal(!s.reveal)));
-		this.#btn.reset = iconButton(nav, 'reset', 'Back to the starting position', act((s) => s.reset()));
-		this.#btn.lock = iconButton(nav, 'lock', 'Unlock to edit', act((s) => this.#plugin.toggleLock(s)));
+		this.#btn.reveal = iconButton(nav, 'eye', t('Show the saved lines'), act((s) => s.setReveal(!s.reveal)));
+		this.#btn.reset = iconButton(nav, 'reset', t('Back to the starting position'), act((s) => s.reset()));
+		this.#btn.lock = iconButton(nav, 'lock', t('Unlock to edit'), act((s) => this.#plugin.toggleLock(s)));
 
 		// the game's heading (players, result…), and while editing a button to change it all
 		this.#game = el(main, 'div', 'kifu-p-game');
 		this.#gameText = el(this.#game, 'span', 'kifu-p-game-text');
-		this.#btn.info = iconButton(this.#game, 'info', 'Game info: players, ranks, komi, result…', act((s) => {
+		this.#btn.info = iconButton(this.#game, 'info', t('Game info: players, ranks, komi, result…'), act((s) => {
 			new GameInfoPrompt(this.app, s.gameInfo(), (info) => s.setGameInfo(info)).open();
 		}));
 		this.#treeBox = el(main, 'div', 'kifu-p-tree');
@@ -108,7 +109,7 @@ export class TreePanel extends ItemView {
 		this.#info = el(foot, 'div', 'kifu-p-info');
 		this.#text = el(foot, 'div', 'kifu-p-text');
 		this.#comment = el(foot, 'textarea', 'kifu-p-comment');
-		this.#comment.placeholder = 'Comment on this position…';
+		this.#comment.placeholder = t('Comment on this position…');
 		this.#comment.addEventListener('input', () => this.#session?.setComment(this.#comment.value));
 		// (the board shows the comment as plain text while it is typed, and as markdown again now)
 		this.#comment.addEventListener('blur', () => this.#session?.doneTyping());
@@ -119,6 +120,15 @@ export class TreePanel extends ItemView {
 
 	async onClose(): Promise<void> {
 		this.setSession(null);
+	}
+
+	/** The language was changed in the settings: the panel is made again, in it, and its tab named again. */
+	relabel(): void {
+		if (!this.#main) return; // (not open yet)
+		this.#layoutKey = '';
+		this.#commentNode = null;
+		void this.onOpen();
+		(this.leaf as WorkspaceLeaf & { updateHeader?: () => void }).updateHeader?.();
 	}
 
 	/** (what the workspace keeps of the panel: the comment's height, once it was chosen) */
@@ -143,7 +153,7 @@ export class TreePanel extends ItemView {
 	#makeSplit(split: HTMLElement): void {
 		split.setAttribute('role', 'separator');
 		split.setAttribute('aria-orientation', 'horizontal');
-		split.setAttribute('aria-label', 'Drag to resize the comment (double-click: its own size)');
+		split.setAttribute('aria-label', t('Drag to resize the comment (double-click: its own size)'));
 		let drag: { id: number; y: number; h: number; max: number; moved: boolean } | null = null;
 		split.addEventListener('pointerdown', (ev) => {
 			const foot = this.#foot;
@@ -309,7 +319,7 @@ export class TreePanel extends ItemView {
 		const here = (): void => {
 			if (s.cur !== node) s.goto(node);
 		};
-		menu.addItem((i) => i.setTitle('Go here').setIcon('lucide-crosshair').onClick(() => here()));
+		menu.addItem((i) => i.setTitle(t('Go here')).setIcon('lucide-crosshair').onClick(() => here()));
 		const can = s.edit && !node.temp;
 		const own = node.props.TE ? 'correct' : node.props.BM ? 'incorrect' : null;
 		const isMove = node !== s.root;
@@ -319,38 +329,38 @@ export class TreePanel extends ItemView {
 		const isStart = s.hasStart && node === s.home;
 		menu.addSeparator();
 		menu.addItem((i) =>
-			i.setTitle('Mark line correct').setIcon('lucide-check').setChecked(own === 'correct').setDisabled(!can || !isMove).onClick(() => {
+			i.setTitle(t('Mark line correct')).setIcon('lucide-check').setChecked(own === 'correct').setDisabled(!can || !isMove).onClick(() => {
 				here();
 				s.mark('correct');
 			}),
 		);
 		menu.addItem((i) =>
-			i.setTitle('Mark line incorrect').setIcon('lucide-x').setChecked(own === 'incorrect').setDisabled(!can || !isMove).onClick(() => {
+			i.setTitle(t('Mark line incorrect')).setIcon('lucide-x').setChecked(own === 'incorrect').setDisabled(!can || !isMove).onClick(() => {
 				here();
 				s.mark('incorrect');
 			}),
 		);
 		menu.addItem((i) =>
-			i.setTitle('Move variation up').setIcon('lucide-arrow-up').setDisabled(!can || !promotable).onClick(() => {
+			i.setTitle(t('Move variation up')).setIcon('lucide-arrow-up').setDisabled(!can || !promotable).onClick(() => {
 				here();
 				s.promote();
 			}),
 		);
 		menu.addItem((i) =>
-			i.setTitle('Open the board here').setIcon('lucide-flag').setChecked(isStart).setDisabled(!can).onClick(() => {
+			i.setTitle(t('Open the board here')).setIcon('lucide-flag').setChecked(isStart).setDisabled(!can).onClick(() => {
 				here();
 				s.toggleStart();
 			}),
 		);
 		menu.addSeparator();
 		menu.addItem((i) =>
-			i.setTitle('Edit comment').setIcon('lucide-message-square').setDisabled(!can).onClick(() => {
+			i.setTitle(t('Edit comment')).setIcon('lucide-message-square').setDisabled(!can).onClick(() => {
 				here();
 				this.#comment.focus();
 			}),
 		);
 		menu.addItem((i) =>
-			i.setTitle('Delete this move and what follows').setIcon('lucide-trash-2').setDisabled(!can || !isMove).onClick(() => {
+			i.setTitle(t('Delete this move and what follows')).setIcon('lucide-trash-2').setDisabled(!can || !isMove).onClick(() => {
 				here();
 				s.deleteNode();
 			}),
@@ -368,7 +378,7 @@ export class TreePanel extends ItemView {
 		if (!s || !usable) return;
 
 		const pos = s.position();
-		this.#pos.textContent = pos.moveNo ? `Move ${pos.moveNo}` : 'Start';
+		this.#pos.textContent = pos.moveNo ? t('Move {n}', { n: pos.moveNo }) : t('Start');
 		this.#btn.first.disabled = this.#btn.prev.disabled = !s.cur.parent;
 		this.#btn.next.disabled = this.#btn.last.disabled = !s.cur.children.length;
 		this.#btn.reset.disabled = s.edit || !s.moved;
@@ -376,9 +386,9 @@ export class TreePanel extends ItemView {
 		const secretive = this.#plugin.settings.hideAnswers && !s.edit && s.problem;
 		this.#btn.reveal.hidden = !secretive;
 		this.#btn.reveal.classList.toggle('is-active', secretive && s.reveal);
-		this.#btn.reveal.setAttribute('aria-label', s.reveal ? 'Hide the saved lines again' : 'Show the saved lines');
+		this.#btn.reveal.setAttribute('aria-label', s.reveal ? t('Hide the saved lines again') : t('Show the saved lines'));
 		setIcon(this.#btn.lock.firstChild as SVGSVGElement, s.edit ? 'unlock' : 'lock');
-		this.#btn.lock.setAttribute('aria-label', s.edit ? 'Lock (stop editing)' : 'Unlock to edit');
+		this.#btn.lock.setAttribute('aria-label', s.edit ? t('Lock (stop editing)') : t('Unlock to edit'));
 		this.#btn.lock.classList.toggle('is-active', s.edit);
 		this.#btn.lock.hidden = !s.edit && s.onlyRead;
 
@@ -390,7 +400,7 @@ export class TreePanel extends ItemView {
 		};
 		const players = [who('PB', 'BR'), who('PW', 'WR')].filter(Boolean).join(' – ');
 		const title = [getText(s.root, 'GN'), players, p.RE ? getText(s.root, 'RE') : ''].filter(Boolean).join(' · ');
-		this.#gameText.textContent = title || 'No game info yet';
+		this.#gameText.textContent = title || t('No game info yet');
 		this.#gameText.classList.toggle('is-empty', !title);
 		this.#game.hidden = !title && !s.edit;
 		this.#btn.info.hidden = !s.edit;
@@ -465,12 +475,12 @@ export class TreePanel extends ItemView {
 					else white += d;
 					if (labels) {
 						const num = no - off;
-						const t = svg(texts, 'text', {
+						const numEl = svg(texts, 'text', {
 							x: cx,
 							y: cy + (num > 99 ? 3 : 3.6),
 							class: `kifu-t-num ${shown === 1 ? 'kifu-t-on-b' : 'kifu-t-on-w'}${num > 99 ? ' is-small' : ''}`,
 						});
-						t.textContent = m.pass ? '–' : String(num);
+						numEl.textContent = m.pass ? '–' : String(num);
 					}
 				} else {
 					other += `M${cx} ${cy - 6}l6 6l-6 6l-6-6z`;
@@ -559,23 +569,23 @@ export class TreePanel extends ItemView {
 		if (m) {
 			const color = shownColor(o, m.color);
 			el(info, 'span', `kifu-st ${color === 1 ? 'kifu-st-b' : 'kifu-st-w'}`);
-			let where = 'pass';
+			let where = t('pass');
 			if (!m.pass) {
 				const [x, y] = o ? toShown(o, m.x, m.y, s.w, s.h) : [m.x, m.y];
 				where = pointName(x, y, o ? shownSize(o, s.w, s.h)[1] : s.h);
 			}
 			// (in a variation, its own count, as on the tree; the header above keeps the game's)
 			const no = s.position().moveNo - (s.variationBase() ?? 0);
-			el(info, 'span', 'kifu-p-move', `${color === 1 ? 'Black' : 'White'} ${no} · ${where}`);
+			el(info, 'span', 'kifu-p-move', color === 1 ? t('Black {n} · {point}', { n: no, point: where }) : t('White {n} · {point}', { n: no, point: where }));
 		} else {
-			el(info, 'span', 'kifu-p-move', n.parent ? 'Position' : 'Start');
+			el(info, 'span', 'kifu-p-move', n.parent ? t('Position') : t('Start'));
 		}
-		if (n.temp) el(info, 'span', 'kifu-p-temp', 'not saved');
+		if (n.temp) el(info, 'span', 'kifu-p-temp', t('not saved'));
 		const verdict = s.status() ?? (n.temp || s.concealed ? null : nodeMark(n));
 		if (verdict) {
 			const v = el(info, 'span', `kifu-verdict is-${verdict}`);
 			icon(v, verdict === 'correct' ? 'check' : 'cross');
-			v.appendChild(info.ownerDocument.createTextNode(verdict === 'correct' ? 'Correct' : 'Incorrect'));
+			v.appendChild(info.ownerDocument.createTextNode(verdict === 'correct' ? t('Correct') : t('Incorrect')));
 		}
 
 		const text = getText(n, 'C');

@@ -12,6 +12,7 @@ import { ImportError } from './importing';
 import { composeBlock, parseBlock, setOption } from './options';
 import { findGames } from './sgf';
 import { read, resolveSgf } from './store';
+import { t } from './i18n';
 
 export const BASES_VIEW = 'kifu-boards';
 
@@ -201,19 +202,19 @@ export class KifuBasesView extends BasesView {
 		} catch (e) {
 			if (!owner.alive) return;
 			// (a board from a link that could not be fetched: why, in its place)
-			el.createDiv({ cls: ['kifu-bases-none', 'is-error'], text: `Kifu: ${e instanceof ImportError ? e.message : `could not draw the board of ${file.basename}.`}` });
+			el.createDiv({ cls: ['kifu-bases-none', 'is-error'], text: 'Kifu: ' + (e instanceof ImportError ? e.message : t('could not draw the board of {note}.', { note: file.basename })) });
 			if (!(e instanceof ImportError)) console.error('Kifu: board for a base', e);
 			return;
 		}
 		if (!owner.alive) return;
 		if (body === null) {
-			el.createDiv({ cls: 'kifu-bases-none', text: 'No board in this note.' });
+			el.createDiv({ cls: 'kifu-bases-none', text: t('No board in this note.') });
 			return;
 		}
 		// as large as the card (the view's board size sets how wide cards are), whatever the block says
 		const parsed = parseBlock(body);
 		const sized = composeBlock(setOption(parsed.header, 'scale', 'fit'), parsed.rest, null, null);
-		mountDetached(owner, el, this.#plugin, file.path, sized, `base:${file.path}`, 'this board is shown in a base. Open the note to edit it.');
+		mountDetached(owner, el, this.#plugin, file.path, sized, `base:${file.path}`, t('this board is shown in a base. Open the note to edit it.'));
 	}
 }
 
