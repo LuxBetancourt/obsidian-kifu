@@ -78,10 +78,26 @@ input[type='text'] { height: 30px; }
 			this.PluginClass = module.exports.default ?? module.exports;
 		},
 		/** Start "Obsidian": a vault, the plugin, and some open panes. */
-		async boot({ files = {}, panes = [], data = null, asyncRender = false, lagReading = false, reuse = 'pool', autosave = 2000, editorChange = true, saveDelay = 400, version = '0.0.0', newsDelay = 1e8 } = {}) {
+		async boot({ files = {}, panes = [], data = null, asyncRender = false, lagReading = false, reuse = 'pool', autosave = 2000, editorChange = true, saveDelay = 400, version = '0.0.0', newsDelay = 1e8, notebookNavigator = null } = {}) {
 			const app = new O.App({ main: document.getElementById('main'), right: document.getElementById('right') });
 			app._asyncRender = asyncRender; app._lagReading = lagReading; app._reuse = reuse; app._autosave = autosave; app._editorChange = editorChange;
 			for (const [path, text] of Object.entries(files)) app.vault._add(path, text);
+			// Notebook Navigator, which draws its folder menus itself and lets plugins add to them
+			// through its API (`notebookNavigator: 'late'`: the API is there a moment after the layout is ready)
+			if (notebookNavigator) {
+				const extensions = new Set();
+				const api = { menus: Object.freeze({ registerFolderMenu: (f) => { extensions.add(f); return () => extensions.delete(f); } }) };
+				const nn = { api: notebookNavigator === 'late' ? null : api };
+				if (notebookNavigator === 'late') setTimeout(() => { nn.api = api; }, 1500);
+				app.plugins.enabledPlugins.add('notebook-navigator');
+				app.plugins.plugins['notebook-navigator'] = nn;
+				app._navigatorFolderMenu = (folder) => {
+					const m = new O.Menu();
+					m.addItem((i) => i.setTitle('New note'));
+					for (const f of extensions) f({ addItem: (fill) => m.addItem(fill), folder });
+					return m;
+				};
+			}
 			const plugin = new this.PluginClass(app, { id: 'kifu', name: 'Kifu', version, dir: '.obsidian/plugins/kifu' });
 			// (what is new after an update: not in the way of the checks, unless one asks for it)
 			plugin.whatsNewDelay = newsDelay;

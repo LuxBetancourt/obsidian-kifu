@@ -198,11 +198,37 @@ export default class KifuPlugin extends Plugin implements Host {
 				menu.addItem((item) => item.setSection('action-primary').setIcon('kifu-tree').setTitle('New SGF').onClick((evt) => void this.#newSgf(file, evt)));
 			}),
 		);
+		this.app.workspace.onLayoutReady(() => this.#navigatorMenu());
 		// after an update, once: what is new (a while after Obsidian is up, not as part of its start)
 		this.app.workspace.onLayoutReady(() => {
 			const id = window.setTimeout(() => void this.#whatsNew(), this.whatsNewDelay);
 			this.register(() => window.clearTimeout(id));
 		});
+	}
+
+	/**
+	 * Notebook Navigator draws a folder's menu itself, with no "file-menu" event for other
+	 * plugins: "New SGF" goes into it through its API's menus. The API is made as that plugin
+	 * loads, which may finish a moment after Obsidian's layout is ready, so it is looked for
+	 * again a few times.
+	 */
+	#navigatorMenu(tries = 10): void {
+		if (this.#unloaded) return;
+		const plugins = (this.app as unknown as { plugins?: { enabledPlugins?: Set<string>; getPlugin?: (id: string) => { api?: NavigatorApi } | null } }).plugins;
+		if (!plugins?.enabledPlugins?.has('notebook-navigator')) return;
+		const menus = plugins.getPlugin?.('notebook-navigator')?.api?.menus;
+		if (typeof menus?.registerFolderMenu !== 'function') {
+			if (tries > 0) {
+				const id = window.setTimeout(() => this.#navigatorMenu(tries - 1), 1000);
+				this.register(() => window.clearTimeout(id));
+			}
+			return;
+		}
+		const off = menus.registerFolderMenu(({ addItem, folder }) => {
+			if (!(folder instanceof TFolder)) return;
+			addItem((item) => item.setIcon('kifu-tree').setTitle('New SGF').onClick((evt) => void this.#newSgf(folder, evt)));
+		});
+		if (typeof off === 'function') this.register(off);
 	}
 
 	/** A new, empty SGF file in a folder (of the default board size), opened in its tab. */
@@ -1770,6 +1796,13 @@ function insertBlock(editor: Editor, body: string, before = ''): void {
 	}
 	// (with the cursor outside the block, Live Preview shows the board straight away)
 	editor.setCursor({ line: below, ch: 0 });
+}
+
+/** What Kifu uses of Notebook Navigator's API: a place in a folder's menu (items added there and then, not later). */
+interface NavigatorApi {
+	menus?: {
+		registerFolderMenu?: (extend: (ctx: { addItem: (fill: (item: MenuItem) => void) => void; folder: unknown }) => void) => (() => void) | void;
+	};
 }
 
 interface PromptOptions<T> {

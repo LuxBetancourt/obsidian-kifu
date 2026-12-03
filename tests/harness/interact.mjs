@@ -1812,6 +1812,32 @@ await scenario('"New SGF" in a folder\'s menu in the file explorer: an empty gam
 	assert.equal(await text(page, 'Untitled.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[13])\n');
 });
 
+/* Notebook Navigator draws its folder menus itself, with no "file-menu" event, so "New SGF" was
+   missing from them. It goes in through that plugin's API now, found once Obsidian's layout is
+   ready, or looked for again when the API comes a moment later. */
+for (const when of ['at once', 'a moment later']) {
+	await scenario(`"New SGF" in Notebook Navigator's folder menu [its API there ${when}]`, {
+		files: { 'N.md': 'text\n' }, panes: [], autosave: 100, data: { boardSize: 9 }, notebookNavigator: when === 'at once' ? true : 'late',
+	}, async (page) => {
+		const menu = () => page.evaluate(() => {
+			const m = window.harness.app._navigatorFolderMenu(new window.__obsidian.TFolder('Games'));
+			window.__menu = m;
+			return m.items.map((i) => i.title);
+		});
+		if (when !== 'at once') {
+			assert.deepEqual(await menu(), ['New note']);
+			await sleep(2600);
+		}
+		assert.deepEqual(await menu(), ['New note', 'New SGF']);
+		await page.evaluate(async () => { window.__menu.items[1].click(new MouseEvent('click')); await new Promise((r) => setTimeout(r, 300)); });
+		assert.equal(await text(page, 'Games/Untitled.sgf'), '(;GM[1]FF[4]CA[UTF-8]SZ[9])\n');
+		assert.equal(await page.locator('.kifu-sgf-view .kifu-svg').count(), 1);
+		// switched off, it leaves the menu
+		await page.evaluate(() => window.harness.plugin.unload());
+		assert.deepEqual(await menu(), ['New note']);
+	});
+}
+
 await scenario('an SGF file of several games opened by itself: a picker, and only that game is edited', {
 	files: { 'c.sgf': '(;GM[1]SZ[9]AB[aa])\n(;GM[1]SZ[9]AB[bb][cc])\n(;GM[1]SZ[9]AB[dd][ee][ff])\n' }, panes: [], autosave: 100,
 }, async (page) => {

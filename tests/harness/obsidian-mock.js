@@ -536,6 +536,8 @@
 			this.secretStorage = { setSecret: (id, v) => secrets.set(id, v), getSecret: (id) => secrets.get(id) ?? null, listSecrets: () => [...secrets.keys()] };
 			this.metadataCache = new MetadataCache(this.vault);
 			this.fileManager = { trashFile: (f) => this.vault.delete(f) };
+			// (not in Obsidian's typings: the community plugins, by id)
+			this.plugins = { enabledPlugins: new Set(), plugins: {}, getPlugin(id) { return this.plugins[id] ?? null; } };
 			this.workspace = new Workspace(this);
 			this.vault.on('modify', (f) => {
 				for (const v of this.workspace._markdownViews(f.path)) if (!v._saving) v._external(this.vault.files.get(f.path).data);
