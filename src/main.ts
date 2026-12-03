@@ -1443,8 +1443,14 @@ export default class KifuPlugin extends Plugin implements Host {
 			// (on a phone the sidebar is a drawer that would cover the board)
 			if (s.edit && this.settings.revealPanel && !Platform.isMobile) void this.showPanel(false);
 		};
-		// Moves played on the locked board would become part of the record: ask first.
+		// Moves played on the locked board would become part of the record: ask first
+		// (unless "Always discard" was chosen once).
 		const played = s.edit ? 0 : s.playedMoves;
+		if (played > 0 && this.settings.playedMoves === 'discard') {
+			s.setEdit(true, false);
+			unlocked();
+			return;
+		}
 		if (played > 0) {
 			new KeepPlayedPrompt(this, played, (keep) => {
 				if (s.edit || s.gone) return;
@@ -1782,14 +1788,17 @@ interface PromptOptions<T> {
 
 /**
  * Asked on unlocking a board that has moves played on it while it was locked: save them
- * into the board's moves, or discard them. Closed without an answer, the board stays locked.
+ * into the board's moves, or discard them (this once, or from now on: the "Moves played on
+ * a locked board" setting). Closed without an answer, the board stays locked.
  */
 class KeepPlayedPrompt extends Modal {
+	#plugin: KifuPlugin;
 	#count: number;
 	#done: (keep: boolean) => void;
 
 	constructor(plugin: KifuPlugin, count: number, done: (keep: boolean) => void) {
 		super(plugin.app);
+		this.#plugin = plugin;
 		this.#count = count;
 		this.#done = done;
 	}
@@ -1805,6 +1814,11 @@ class KeepPlayedPrompt extends Modal {
 			this.close();
 			this.#done(keep);
 		};
+		row.createEl('button', { text: 'Always discard' }).addEventListener('click', () => {
+			this.#plugin.settings.playedMoves = 'discard';
+			void this.#plugin.saveSettings();
+			answer(false);
+		});
 		row.createEl('button', { text: 'Discard' }).addEventListener('click', () => answer(false));
 		const save = row.createEl('button', { cls: 'mod-cta', text: 'Save' });
 		save.addEventListener('click', () => answer(true));

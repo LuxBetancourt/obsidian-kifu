@@ -35,6 +35,7 @@ export function sanitize(data: unknown): KifuSettings {
 	pick('reply', oneOf('first', 'random'));
 	pick('replyDelay', (v) => typeof v === 'number' && v >= 0 && v <= 5000);
 	pick('revealPanel', bool);
+	pick('playedMoves', oneOf('ask', 'discard'));
 	pick('hideAnswers', bool);
 	pick('goproblemsKey', (v) => typeof v === 'string');
 	pick('whatsNew', bool);
@@ -175,6 +176,11 @@ export class KifuSettingTab extends PluginSettingTab {
 						name: 'Open the move tree when a board is unlocked',
 						desc: 'Brings the panel in the right sidebar forward, where comments are written.',
 						control: { type: 'toggle', key: 'revealPanel' },
+					},
+					{
+						name: 'Moves played on a locked board',
+						desc: 'When you unlock a board you have played moves on: ask whether to save them as part of its moves, or discard them without asking.',
+						control: { type: 'dropdown', key: 'playedMoves', options: { ask: 'Ask', discard: 'Discard them' } },
 					},
 				],
 			},

@@ -206,7 +206,7 @@ await scenario('a board left unlocked is locked, and its edit written, once the 
 	assert.deepEqual(await notices(page), []);
 });
 
-for (const answer of ['Save', 'Discard', 'neither (the prompt is closed)']) {
+for (const answer of ['Save', 'Discard', 'Always discard', 'neither (the prompt is closed)']) {
 	await scenario(`moves played on a locked board: unlocking asks whether to keep them; ${answer}`, {
 		files: { 'N.md': '# New\n\n```kifu\n(;SZ[9])\n```\n\nafter\n' }, panes: [{ path: 'N.md', mode: 'source' }], autosave: 100,
 	}, async (page) => {
@@ -223,11 +223,11 @@ for (const answer of ['Save', 'Discard', 'neither (the prompt is closed)']) {
 		assert.deepEqual(await prompt(), {
 			title: 'Keep the moves you played?',
 			text: "You played 2 moves on this board while it was locked. Save them as part of the board's moves, or discard them and edit the board as it was.",
-			buttons: ['Discard', 'Save'],
+			buttons: ['Always discard', 'Discard', 'Save'],
 		});
 		assert.deepEqual(await isEditing(page), [false]);
-		if (answer === 'Save' || answer === 'Discard') {
-			await page.locator('.modal-content button', { hasText: answer }).click();
+		if (answer !== 'neither (the prompt is closed)') {
+			await page.locator('.modal-content button', { hasText: new RegExp(`^${answer}$`) }).click();
 			assert.equal(await prompt(), null);
 			assert.deepEqual(await isEditing(page), [true]);
 			await sleep(700);
@@ -237,6 +237,24 @@ for (const answer of ['Save', 'Discard', 'neither (the prompt is closed)']) {
 			} else {
 				assert.deepEqual(await stones(page), { black: 0, white: 0 });
 				assert.equal(await doc(page), start);
+			}
+			// "Always discard" is remembered: the next time, the moves go without a question
+			// (and the settings say so); a plain "Discard" asks again
+			assert.equal(await page.evaluate(() => window.harness.plugin.settings.playedMoves), answer === 'Always discard' ? 'discard' : 'ask');
+			if (answer !== 'Save') {
+				await toggleLock(page);
+				await clickPoint(page, 0, 'cc');
+				assert.deepEqual(await stones(page), { black: 1, white: 0 });
+				await toggleLock(page);
+				if (answer === 'Always discard') {
+					assert.equal(await prompt(), null);
+					assert.deepEqual(await isEditing(page), [true]);
+					assert.deepEqual(await stones(page), { black: 0, white: 0 });
+					await sleep(400);
+					assert.equal(await doc(page), start);
+				} else {
+					assert.equal((await prompt())?.title, 'Keep the moves you played?');
+				}
 			}
 		} else {
 			await page.evaluate(() => window.__obsidian.Modal.last.close());
@@ -1272,7 +1290,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 21); // the preview, and 16 settings under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 22); // the preview, and 17 settings under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');

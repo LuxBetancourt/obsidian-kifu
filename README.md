@@ -81,7 +81,7 @@ These are SGF's own markup (`TR` `SQ` `CR` `MA`, `LB`, `AR` `LN`, `SL` `DD`, `TB
 
 Two things worth knowing:
 
-- If you have been playing on a locked board and then unlock it, you are asked what to do with the moves you played: **Save** them (the line on the board becomes part of the tree; undo takes it out again), or **Discard** them and edit the board as it was. Close the prompt to leave the board locked.
+- If you have been playing on a locked board and then unlock it, you are asked what to do with the moves you played: **Save** them (the line on the board becomes part of the tree; undo takes it out again), or **Discard** them and edit the board as it was. **Always discard** does that from now on without asking (the *Moves played on a locked board* setting asks again). Close the prompt to leave the board locked.
 - Locking puts the board back to the position the note shows.
 
 Comments are written in the **move tree** panel (see below). A link in one, like `[[a note]]`, follows that note when it is renamed or moved: Obsidian does not reach into code blocks, so the plugin does, in every note and `.sgf` file. (Not when **Settings → Files and links → Automatically update internal links** is off.)
@@ -376,7 +376,7 @@ Option lines come first in the block, one per line, before any SGF.
 
 ## Settings
 
-**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, and whether unlocking brings the panel forward. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
+**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, whether unlocking brings the panel forward, and whether to ask about moves played on a locked board. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
 
 **What's new:** once after each update, a window shows the new features, each with a short animation (loaded from the plugin's page on GitHub when the window opens). A fresh install shows nothing. Turn it off under **Settings → Kifu → Updates**, or with the link at the bottom of the window.
 

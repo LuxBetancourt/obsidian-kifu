@@ -529,7 +529,7 @@ async function run(browser, arrangement, profile, seed) {
 					if (!(await board.locator('.kifu-ctl .kifu-btn').first().click({ timeout: 1500 }).then(() => true, () => false))) continue;
 					// moves played while it was locked: asked whether to keep them
 					if (await page.evaluate(() => window.__obsidian.Modal.last?.isOpen ?? false)) {
-						await page.locator('.modal-content button', { hasText: one(['Save', 'Discard']) }).click({ timeout: 1500 }).catch(() => {});
+						await page.locator('.modal-content button', { hasText: new RegExp(`^${one(['Save', 'Discard'])}$`) }).click({ timeout: 1500 }).catch(() => {});
 						await page.evaluate(() => window.__obsidian.Modal.last?.close());
 					}
 					used(id);
