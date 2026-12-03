@@ -43,6 +43,7 @@ What a locked board shows:
 - a **problem** shows its starting position;
 - any other board shows the **last position of its main line** — so a sequence you drew with the play tool looks the way you left it;
 - a `numbers:` line turns that into a numbered figure, and a `move:` line picks another position (`move: 0` is the start). The ⚑ tool writes that line for you.
+- the stone of the move just played has a thin ring just inside it, numbered or not, as it does while you play or step through (the **Last move** setting turns that off, `last: off` for one board).
 
 ## Editing
 
@@ -367,6 +368,7 @@ Option lines come first in the block, one per line, before any SGF.
 | `numbers` | see above | numbered figure |
 | `scale` | `80%`, `1.5`, `fit` | size of this board (`fit`: as wide as the note, with lines as thin as at the usual size) |
 | `coords` | `on` / `off` | coordinates beside the board's edges (the real ones, where the part shown has any) |
+| `last` | `on` / `off` | a ring round the stone of the move just played |
 | `caption` | text | text under the board at rest |
 | `comments` | `on` / `off` | show move comments under the board |
 | `problem` | `yes` / `no` | judge moves or not |
@@ -378,7 +380,7 @@ Option lines come first in the block, one per line, before any SGF.
 
 ## Settings
 
-**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, whether unlocking brings the panel forward, whether to ask about moves played on a locked board, and the keys of the tools. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
+**Settings → Kifu** holds the defaults: scale, colours, crop, coordinates, alignment, new board size, whether played moves are numbered, whether the last move gets a ring, whether comments show under the board, how highlights and arrows look, how replies are chosen (a random saved answer, or always the first) and how long they wait, whether the panel hides a problem's answers, whether unlocking brings the panel forward, whether to ask about moves played on a locked board, and the keys of the tools. Every one of them is only a default: an option line in a block wins. A change shows at once, on the preview at the top of the page and on every board that is open.
 
 **What's new:** once after each update, a window shows the new features, each with a short animation (loaded from the plugin's page on GitHub when the window opens). A fresh install shows nothing. Turn it off under **Settings → Kifu → Updates**, or with the link at the bottom of the window.
 

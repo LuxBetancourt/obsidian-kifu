@@ -13,6 +13,8 @@ const U = 100;
 const HALF = U / 2;
 /** Stone radius. */
 const R = 47.5;
+/** The ring round the stone of the move just played: just inside the stone, clear of its number. */
+const LAST_R = 40;
 /**
  * Which sides the coordinates go on: beside the board's real edges, as in print. The
  * numbers go on the right when the part shown reaches the right edge but not the left
@@ -173,6 +175,12 @@ function linePaths(
 
 /** Font size for a label of a given length. */
 const FONT = [0, 62, 54, 46, 38, 32];
+/**
+ * The width a number of that many figures is squeezed to, like a condensed face, to fit on a
+ * stone (0: as it comes); and inside the ring round the last move, which leaves it less room.
+ */
+const FIGURES = [0, 0, 0, 70, 80, 80];
+const FIGURES_RINGED = [0, 0, 58, 62, 66, 66];
 
 export class BoardSvg {
 	readonly el: SVGSVGElement;
@@ -332,7 +340,7 @@ export class BoardSvg {
 		this.white.setAttribute('d', wd);
 		this.white.setAttribute('stroke-width', ring.toFixed(1));
 
-		// Marks, labels, the last-move dot: an element each, keyed by what it shows, so that
+		// The last move's ring, marks, labels: an element each, keyed by what it shows, so that
 		// a redraw touches only those that changed (a step through a game changes one or two).
 		const want: Keyed[] = [];
 		const doc = this.el.ownerDocument;
@@ -467,6 +475,15 @@ export class BoardSvg {
 		this.lineHead.setAttribute('d', heads);
 		this.lineHead.setAttribute('stroke-width', (lw / 2).toFixed(1));
 
+		// The move just played: a thin ring just inside its stone, in the ink that shows on it,
+		// under whatever is written there (a number, a label, a mark).
+		if (m.last >= 0 && m.grid[m.last]) {
+			const x = m.last % w;
+			const y = Math.floor(m.last / w);
+			const cls = `kifu-last ${on(m.last)}`;
+			const width = ring.toFixed(1);
+			if (inView(x, y)) want.push({ key: `c${m.last} ${cls} ${width}`, make: () => svgNode(doc, 'circle', { cx: x * U + HALF, cy: y * U + HALF, r: LAST_R, class: cls, 'stroke-width': width }) });
+		}
 		m.marks.forEach((kind, i) => {
 			const x = i % w;
 			const y = Math.floor(i / w);
@@ -491,13 +508,13 @@ export class BoardSvg {
 				want.push({ key: `r${i} ${n}`, make: () => svgNode(doc, 'rect', { x: cx - half, y: cy - 31, width: half * 2, height: 62, rx: 14, class: 'kifu-blank' }) });
 			}
 			const cls = `kifu-text ${on(i)}`;
+			const squeeze = /^\d+$/.test(text) ? (i === m.last && m.grid[i] ? FIGURES_RINGED : FIGURES)[n] : 0;
 			want.push({
-				key: `t${i} ${cls} ${text}`,
+				key: `t${i} ${cls} ${text} ${squeeze}`,
 				make: () => {
 					const t = svgNode(doc, 'text', { x: cx, y: +(cy + fs * 0.355).toFixed(1), 'font-size': fs, class: cls });
-					if (n >= 3 && /^\d+$/.test(text)) {
-						// three figures have to fit on a stone: squeeze them like a condensed face
-						t.setAttribute('textLength', n === 3 ? '70' : '80');
+					if (squeeze) {
+						t.setAttribute('textLength', String(squeeze));
 						t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
 					}
 					t.textContent = text;
@@ -505,12 +522,6 @@ export class BoardSvg {
 				},
 			});
 		});
-		if (m.last >= 0 && !m.marks.has(m.last) && !m.labels.has(m.last) && m.grid[m.last]) {
-			const x = m.last % w;
-			const y = Math.floor(m.last / w);
-			const cls = `kifu-last ${on(m.last)}`;
-			if (inView(x, y)) want.push({ key: `c${m.last} ${cls}`, make: () => svgNode(doc, 'circle', { cx: x * U + HALF, cy: y * U + HALF, r: 13, class: cls }) });
-		}
 		this.reconcile(this.over, want);
 
 		this.crop = m.crop;

@@ -126,7 +126,7 @@ export interface Model {
 	/** Black's and white's territory (TB, TW), dead stones' points included. */
 	tb: Set<number>;
 	tw: Set<number>;
-	/** Point to flag as the latest move, or -1. */
+	/** The point of the move just played, to be ringed (-1: none, or the ring is off). */
 	last: number;
 	notes: FigureNote[];
 	toPlay: Color;
@@ -879,8 +879,8 @@ export class Session {
 			dimmed: indexes(this.dimmedAt(cur)),
 			tb: indexes(points(cur.props.TB)),
 			tw: indexes(points(cur.props.TW)),
-			// the latest move gets a dot when nothing else is written on it
-			last: cur !== this.home && pos.last >= 0 && !labels.has(pos.last) ? pos.last : -1,
+			// the move just played gets a ring, whatever is written on it, at rest too
+			last: (parseBool(this.opts.last) ?? this.host.settings.lastMove) ? pos.last : -1,
 			notes,
 			toPlay,
 			status: this.status(),

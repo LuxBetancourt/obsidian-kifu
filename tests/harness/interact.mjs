@@ -1281,6 +1281,47 @@ await scenario('the settings are read only when the page is first shown, and it 
 	assert.equal(await page.evaluate(() => window.harness.plugin.settings.boardSize), 19);
 });
 
+/* The last move: a thin ring round its stone, in the ink that shows on it, whether or not the stone
+   carries a number, and on a board at rest too (it used to be a dot, only on a stone with nothing on
+   it, and only away from the resting position). The "Last move" setting turns it off; a "last:" line
+   decides for its own board. */
+await scenario('the last move: a ring round its stone, numbered or not, at rest too; the setting and "last:" turn it off', {
+	files: {
+		'L.md': [
+			'```kifu\nmove: last\n(;GM[1]SZ[9];B[cc];W[gg])\n```',
+			'```kifu\nnumbers: on\n(;GM[1]SZ[9];B[cc];W[gg];B[ee])\n```',
+			'```kifu\nlast: off\nmove: last\n(;GM[1]SZ[9];B[cc];W[gg])\n```',
+			'```kifu\nlast: on\nmove: last\n(;GM[1]SZ[9];B[cc])\n```',
+			'```kifu\n(;GM[1]SZ[9]AB[aa])\n```',
+		].join('\n\n') + '\n',
+	},
+	panes: [{ path: 'L.md', mode: 'preview' }], height: 2000,
+}, async (page) => {
+	// each board's ring: the point, and the stone's colour
+	const rings = () => page.evaluate(() => [...document.querySelectorAll('.kifu-svg')].map((svg) => [...svg.querySelectorAll('.kifu-last')].map((c) => {
+		const x = (+c.getAttribute('cx') - 50) / 100;
+		const y = (+c.getAttribute('cy') - 50) / 100;
+		return String.fromCharCode(97 + x, 97 + y) + (c.classList.contains('kifu-on-w') ? ' white' : ' black');
+	}).join()));
+	assert.deepEqual(await rings(), ['gg white', 'ee black', '', 'cc black', '']);
+	// (the number stays on the ringed stone)
+	assert.deepEqual(await page.locator('.kifu-svg').nth(1).locator('.kifu-text').allTextContents(), ['1', '2', '3']);
+	// a move played on a locked board takes it; back at rest, the start has none
+	await clickPoint(page, 4, 'cc');
+	assert.deepEqual((await rings())[4], 'cc white'); // (White first, after black stones set up alone, as after handicap stones)
+	await page.keyboard.press('Escape');
+	assert.deepEqual((await rings())[4], '');
+	// the setting off: only the board whose own line says on keeps its ring
+	await page.evaluate(async () => {
+		const p = window.harness.plugin;
+		p.settings.lastMove = false;
+		await p.saveSettings();
+	});
+	await sleep(100);
+	assert.deepEqual(await rings(), ['', '', '', 'cc black', '']);
+	assert.deepEqual(await notices(page), []);
+});
+
 await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[ee])\n```\n\nline\n' }, panes: [{ path: 'S.md', mode: 'source' }] }, async (page) => {
 	const tab = await page.evaluate(() => {
 		const t = window.harness.app._settingTabs[0];
@@ -1290,7 +1331,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 23); // the preview, 17 settings and the Keys page under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 24); // the preview, 18 settings and the Keys page under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');

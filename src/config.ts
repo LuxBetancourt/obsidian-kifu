@@ -13,6 +13,8 @@ export interface KifuSettings {
 	view: 'auto' | 'full';
 	/** Number the moves as a position is played out. Per board: `numbers:`. */
 	numberPlayed: boolean;
+	/** A thin ring round the stone of the move just played, numbered or not, at rest too. Per board: `last:`. */
+	lastMove: boolean;
 	/** Per board: `align:`. */
 	align: 'left' | 'center' | 'right';
 	/** Size of a board that has no SGF yet. Per board: `size:`. */
@@ -49,6 +51,7 @@ export const DEFAULT_SETTINGS: KifuSettings = {
 	coords: false,
 	view: 'auto',
 	numberPlayed: true,
+	lastMove: true,
 	align: 'center',
 	boardSize: 19,
 	showComments: true,

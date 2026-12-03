@@ -232,7 +232,10 @@ test('home: a record of moves rests on its last position, a position on its firs
 	let m = s.model();
 	assert.equal(Array.from(m.grid).filter(Boolean).length, 3);
 	assert.equal(m.labels.size, 0); // a position, not a numbered figure
-	assert.equal(m.last, -1);
+	assert.equal(m.last, 6 * 9 + 6); // the ring round the last move, at rest too (gg)
+	assert.equal(make('last: off\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])').model().last, -1);
+	assert.equal(make('(;GM[1]SZ[9];B[ee];W[cc];B[gg])', { lastMove: false }).model().last, -1);
+	assert.equal(make('last: on\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])', { lastMove: false }).model().last, 60);
 	assert.equal(m.hint, '');
 	assert.equal(s.moved, false);
 	// playing on from there is numbered from 1

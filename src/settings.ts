@@ -28,6 +28,7 @@ export function sanitize(data: unknown): KifuSettings {
 	pick('coords', bool);
 	pick('view', oneOf('auto', 'full'));
 	pick('numberPlayed', bool);
+	pick('lastMove', bool);
 	pick('align', oneOf('left', 'center', 'right'));
 	pick('boardSize', (v) => typeof v === 'number' && Number.isInteger(v) && v >= 2 && v <= 52);
 	pick('showComments', bool);
@@ -119,6 +120,11 @@ export class KifuSettingTab extends PluginSettingTab {
 				control: { type: 'toggle', key: 'coords' },
 			},
 			{
+				name: 'Last move',
+				desc: 'A thin ring round the stone of the move just played, numbered or not, on a board at rest too. Per board: "last: off".',
+				control: { type: 'toggle', key: 'lastMove' },
+			},
+			{
 				name: 'Alignment',
 				desc: 'Where a board sits in the note. Per board: "align: left".',
 				control: { type: 'dropdown', key: 'align', options: { center: 'Center', left: 'Left', right: 'Right' } },
@@ -134,7 +140,7 @@ export class KifuSettingTab extends PluginSettingTab {
 				items: [
 					{
 						name: 'Number the moves you play',
-						desc: 'Stones played on a locked board are numbered from 1. Otherwise only the latest one is flagged. Per board: "numbers: on" or "numbers: off".',
+						desc: 'Stones played on a locked board are numbered from 1. Per board: "numbers: on" or "numbers: off".',
 						control: { type: 'toggle', key: 'numberPlayed' },
 					},
 					{

@@ -295,12 +295,16 @@ body .kifu-panel button.kifu-btn[hidden] {
 	pointer-events: none;
 }
 
+.kifu-last {
+	fill: none;
+}
+
 .kifu-last.kifu-on-b {
-	fill: var(--kifu-on-black);
+	stroke: var(--kifu-on-black);
 }
 
 .kifu-last.kifu-on-w {
-	fill: var(--kifu-on-white);
+	stroke: var(--kifu-on-white);
 }
 
 .kifu-ghost {
