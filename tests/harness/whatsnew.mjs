@@ -21,8 +21,11 @@ const browser = await chromium.launch();
 /** ONLY=pattern in the environment makes just the pictures whose names match. */
 const wanted = (name) => !process.env.ONLY || new RegExp(process.env.ONLY).test(name);
 
-/** Record `fn` on a fresh page and write it as docs/whatsnew/<name>.gif. */
-async function record(name, opts, fn) {
+/**
+ * Record `fn` on a fresh page and write it as docs/whatsnew/<name>.gif. `setup` (in `opts`)
+ * readies the page before the GIF starts.
+ */
+async function record(name, { setup, ...opts }, fn) {
 	if (!wanted(name)) return;
 	const dir = path.join(tmp, name);
 	// (the recording starts with the page, blank until the plugin has drawn: the GIF starts after that)
@@ -31,6 +34,7 @@ async function record(name, opts, fn) {
 		device: { viewport: { width: W, height: H }, deviceScaleFactor: 1, recordVideo: { dir, size: { width: W, height: H } } },
 		...opts,
 	});
+	await setup?.(page);
 	await page.addStyleTag({
 		content: `
 			.view-header { display: none }
@@ -56,9 +60,10 @@ async function record(name, opts, fn) {
 		cap.id = 'kifu-key';
 		document.body.appendChild(cap);
 		let off = 0;
+		const arrows = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc' };
 		addEventListener('keydown', (e) => {
 			if (e.key === 'Shift' || e.key === 'Control') return;
-			cap.textContent = e.key === 'Escape' ? 'Esc' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+			cap.textContent = arrows[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
 			cap.classList.add('on');
 			clearTimeout(off);
 			off = setTimeout(() => cap.classList.remove('on'), 900);
@@ -72,7 +77,7 @@ async function record(name, opts, fn) {
 	await page.context().close();
 	const webm = await video.path();
 	if (errors.length) console.log(name, errors);
-	execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', ready.toFixed(2), '-i', webm, '-vf', 'fps=12,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none', '-loop', '0', path.join(docs, name + '.gif')]);
+	execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', ready.toFixed(2), '-i', webm, '-vf', 'fps=12,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=64[p];[b][p]paletteuse=dither=none', '-loop', '0', path.join(docs, name + '.gif')]);
 	console.log('wrote', name + '.gif');
 }
 
@@ -311,40 +316,253 @@ await record('territory', {
 	await sleep(1500);
 });
 
-// 7. Keys: Enter unlocks, a letter takes up a tool, Esc locks. (Each key comes a moment after the
-// clicks before it, so the stones and marks can be seen, and each is checked to have taken its tool up.)
-await record('keys', {
-	files: { 'Keys.md': '# From the keyboard\n\n```kifu\nview: full\nscale: 160%\n(;GM[1]FF[4]SZ[9])\n```\n' },
-	panes: [{ path: 'Keys.md', mode: 'source' }],
+// The stand-in draws the settings page's controls and the plugin's menus plainly (a menu not at
+// all): for the recordings below, they get Obsidian's look (from its app.css, light theme).
+const icon = (paths, color) =>
+	`url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23${color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E${paths}%3C/svg%3E")`;
+const CHEVRON_DOWN = "%3Cpath d='m6 9 6 6 6-6'/%3E";
+const CHEVRON_RIGHT = "%3Cpath d='m9 18 6-6-6-6'/%3E";
+const ROTATE_CCW = "%3Cpath d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E";
+const CHECK = "%3Cpath d='M20 6 9 17l-5-5'/%3E";
+
+const SETTINGS_LOOK = `
+	#left, #right, #main > .workspace-leaf { display: none !important }
+	#main { overflow: hidden }
+	#main > .vertical-tab-content { flex: 1; height: 100vh; box-sizing: border-box; overflow-y: auto; max-width: none; margin: 0; padding: 12px 24px 40px }
+	.setting-item { padding: 9px 0 }
+	select { -webkit-appearance: none; appearance: none; font: inherit; font-size: 13px; height: 30px; padding: 0 30px 0 12px; border: 0; border-radius: 5px;
+		color: var(--text-normal); background: var(--interactive-normal) ${icon(CHEVRON_DOWN, '5c5c5c')} no-repeat right 8px center;
+		box-shadow: 0 1px 2px rgba(0,0,0,.25); pointer-events: none }
+	input[type=checkbox] { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #d4d4d4 }
+	input[type=checkbox]::before { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25) }
+	input[type=checkbox]:checked { background: var(--interactive-accent) }
+	input[type=checkbox]:checked::before { left: 18px }
+	input[type=range] { accent-color: var(--interactive-accent) }
+	.setting-item-control { display: flex; align-items: center; gap: 8px }
+	.setting-item.mod-navigable { cursor: pointer }
+	.setting-item.mod-navigable .setting-item-control::after { content: ''; width: 16px; height: 16px; background: ${icon(CHEVRON_RIGHT, 'ababab')} }
+	.setting-item-display-value { font-size: 13px; color: var(--text-muted) }
+	.setting-page-back { padding: 4px 0 12px; font-size: 15px; font-weight: 600 }
+	.setting-item-heading button { width: 28px; padding: 0; background: ${icon(ROTATE_CCW, '5c5c5c')} no-repeat center !important; box-shadow: none !important }
+	.kifu-key-button { min-width: 44px; font-weight: 600 }`;
+
+/** The settings page alone, with Obsidian's look; `at`: scrolled to the heading of that name. */
+async function showSettings(page, at = null) {
+	await page.addStyleTag({ content: SETTINGS_LOOK });
+	await page.evaluate(() => {
+		const tab = window.harness.app._settingTabs[0];
+		const el = tab.containerEl;
+		document.getElementById('main').appendChild(el);
+		// (a page opened from the tab, or the way back from it, starts at its top)
+		el.addEventListener('click', (e) => {
+			if (e.target.closest('.mod-navigable, .setting-page-back')) el.scrollTop = 0;
+		});
+		tab.display();
+	});
+	await sleep(300); // (the settings are read when the page is first shown, and it is drawn again)
+	if (at)
+		await page.evaluate((at) => {
+			const el = document.querySelector('#main > .vertical-tab-content');
+			const head = [...el.querySelectorAll('.setting-item-heading')].find((h) => h.textContent === at);
+			el.scrollTop += head.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
+		}, at);
+}
+
+const MENU_LOOK = `
+	.fake-menu { position: fixed; z-index: 90; display: flex; flex-direction: column; padding: 6px; background: #f6f6f6; border: 1px solid #dadada; border-radius: 8px;
+		box-shadow: 0 1px 2px rgba(0,0,0,.028), 0 3.4px 6.7px rgba(0,0,0,.042), 0 15px 30px rgba(0,0,0,.07); font-size: 13px; line-height: 1.5; color: #222 }
+	.fake-menu .menu-item { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; white-space: nowrap; cursor: default }
+	.fake-menu .menu-item.selected { background: rgba(0,0,0,.067) }
+	.fake-menu .menu-item-title { flex: 1 0 auto }
+	.fake-menu .menu-item-icon { width: 16px; height: 16px; flex: none }
+	.fake-menu .mod-checked { background: ${icon(CHECK, '5c5c5c')} }
+	.fake-menu .mod-submenu { background: ${icon(CHEVRON_RIGHT, 'ababab')} }`;
+
+/**
+ * Draw the menu the plugin showed last (the stand-in keeps it, unseen) the way Obsidian does: an
+ * item with a submenu opens it beside the menu as the pointer comes onto it, and a click on any
+ * other item does what it does and closes them.
+ */
+async function showMenu(page) {
+	await page.evaluate(() => {
+		const draw = (menu, at, depth) => {
+			const box = document.createElement('div');
+			box.className = 'fake-menu';
+			box.dataset.depth = String(depth);
+			for (const item of menu.items) {
+				if (item.separator) continue;
+				const row = document.createElement('div');
+				row.className = 'menu-item';
+				const title = document.createElement('div');
+				title.className = 'menu-item-title';
+				title.textContent = item.title;
+				row.appendChild(title);
+				if (item.checked) row.insertAdjacentHTML('beforeend', '<div class="menu-item-icon mod-checked"></div>');
+				if (item.submenu) row.insertAdjacentHTML('beforeend', '<div class="menu-item-icon mod-submenu"></div>');
+				row.addEventListener('mouseenter', () => {
+					for (const r of box.children) r.classList.toggle('selected', r === row);
+					for (const m of document.querySelectorAll('.fake-menu')) if (Number(m.dataset.depth) > depth) m.remove();
+					if (!item.submenu) return;
+					const b = box.getBoundingClientRect();
+					const sub = draw(item.submenu, { x: b.right - 2, y: row.getBoundingClientRect().top - 7 }, depth + 1);
+					// (no room on the right: on the left)
+					const s = sub.getBoundingClientRect();
+					if (s.right > innerWidth - 4) sub.style.left = `${b.left - s.width + 2}px`;
+				});
+				row.addEventListener('click', () => {
+					if (item.submenu) return;
+					for (const m of document.querySelectorAll('.fake-menu')) m.remove();
+					item.click?.(new MouseEvent('click'));
+				});
+				box.appendChild(row);
+			}
+			box.style.left = `${at.x}px`;
+			box.style.top = `${at.y}px`;
+			document.body.appendChild(box);
+			// (kept in the window; a submenu with no room on the right goes to the left of its menu, above)
+			const r = box.getBoundingClientRect();
+			if (!depth && r.right > innerWidth - 4) box.style.left = `${Math.max(4, innerWidth - 4 - r.width)}px`;
+			if (r.bottom > innerHeight - 4) box.style.top = `${Math.max(4, innerHeight - 4 - r.height)}px`;
+			return box;
+		};
+		const m = window.__obsidian.Menu.last;
+		draw(m, m.shownAt, 0);
+	});
+}
+
+/** From a menu just shown: an option's submenu, then a value in it. */
+async function pickFromMenu(page, option, value) {
+	const parent = page.locator('.fake-menu[data-depth="0"] .menu-item', { hasText: `${option}:` });
+	await press(page, parent, 10);
+	await sleep(500);
+	const sub = page.locator('.fake-menu[data-depth="1"]');
+	const p = await parent.boundingBox();
+	const s = await sub.boundingBox();
+	// across into the submenu level with the item (not over the menu's other items), then to the value
+	await page.mouse.move(s.x + s.width / 2, p.y + p.height / 2, { steps: 7 });
+	await sleep(250);
+	const item = sub.locator('.menu-item').filter({ has: page.locator('.menu-item-title', { hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+	await press(page, item, 8);
+}
+
+// 7. Kifu in another language: the settings page as the Language setting changes. (A dropdown's
+// list is the system's own, not in a recording: one like it is drawn.)
+await record('language', {
+	files: { 'Note.md': '' },
+	panes: [],
+	setup: (page) => showSettings(page),
+}, async (page) => {
+	await page.evaluate(() => {
+		window.__list = (sel) => {
+			const r = sel.getBoundingClientRect();
+			const box = document.createElement('div');
+			box.id = 'kifu-dropdown';
+			box.style.cssText = `position: fixed; z-index: 98; left: ${r.left}px; top: ${r.bottom + 3}px; min-width: ${r.width}px; box-sizing: border-box; padding: 4px; background: #fff; border: 1px solid #dadada; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.16); font-size: 13px; line-height: 1.7`;
+			for (const o of sel.options) {
+				const d = document.createElement('div');
+				d.textContent = o.textContent;
+				d.dataset.value = o.value;
+				d.style.cssText = 'padding: 0 10px; border-radius: 4px; white-space: nowrap';
+				d.addEventListener('mouseenter', () => {
+					for (const x of box.children) x.style.background = x === d ? 'rgba(0,0,0,.08)' : '';
+				});
+				d.addEventListener('click', () => {
+					box.remove();
+					sel.value = o.value;
+					sel.dispatchEvent(new Event('change', { bubbles: true }));
+				});
+				box.appendChild(d);
+			}
+			document.body.appendChild(box);
+			const b = box.getBoundingClientRect();
+			if (b.right > innerWidth - 6) box.style.left = `${innerWidth - 6 - b.width}px`;
+		};
+	});
+	const select = page.locator('.setting-item select').first();
+	await sleep(700);
+	for (const lang of ['ja', 'zh-CN', 'zh-TW', 'ko', 'fr', 'de', 'es']) {
+		await press(page, select, 8);
+		await select.evaluate((s) => window.__list(s));
+		await sleep(300);
+		await press(page, page.locator(`#kifu-dropdown [data-value="${lang}"]`), 6);
+		// (the pointer back on the dropdown, off the page being read)
+		const s = await select.boundingBox();
+		await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2, { steps: 5 });
+		await sleep(1000);
+		if ((await select.inputValue()) !== lang) throw new Error(`language: ${lang} was not chosen`);
+	}
+});
+
+// 8. A board's own look, from the button under the lock while it is unlocked: coordinates, a size,
+// how its highlighted points look; then locked, the diagram as it reads.
+const LOOK = '(;GM[1]FF[4]SZ[9];B[ee];W[gc];B[cg];W[cc];B[dc];W[cd];B[ge];W[gf]SL[ah][bh][ch][ai][bi][ci])';
+
+await record('look', {
+	files: { 'Look.md': '# A game\n\n```kifu\nview: full\n' + LOOK + '\n```\n' },
+	panes: [{ path: 'Look.md', mode: 'source' }],
 	autosave: 100,
 	data: { revealPanel: false },
+	setup: (page) => page.addStyleTag({ content: MENU_LOOK }),
 }, async (page) => {
-	const inHand = async (k, title) => {
-		await key(page, k, 500);
-		const on = await tool(page, title).evaluate((b) => b.classList.contains('is-active'));
-		if (!on) throw new Error(`keys: ${k} did not take up ${title}`);
-	};
-	await page.locator('.kifu').first().evaluate((e) => e.focus());
+	const box = await page.locator('.kifu-svg').boundingBox();
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+	await sleep(300);
+	await press(page, lockBtn(page));
+	await sleep(700);
+	const options = page.locator('.kifu-ctl .kifu-btn[aria-label^="This board\'s own look"]');
+	for (const [option, value] of [['Coordinates', 'On'], ['Size', '150%'], ['Highlighted points', 'Diagonal stripes']]) {
+		await press(page, options);
+		await sleep(150);
+		await showMenu(page);
+		await sleep(350);
+		await pickFromMenu(page, option, value);
+		await sleep(1200);
+	}
+	const text = await page.evaluate(() => window.harness.views[0].data);
+	for (const line of ['coords: on', 'scale: 150%', 'highlight: stripes']) if (!text.includes(`\n${line}\n`)) throw new Error(`look: no "${line}" in ${JSON.stringify(text)}`);
+	await press(page, lockBtn(page));
+	await sleep(1600);
+});
+
+// 9. The keys: the Keys page under Editing. One action given another key (the one that had it
+// takes its old one: the labels' and the lines' keys as they were before 1.9.0), then the usual keys back.
+await record('keys', {
+	files: { 'Note.md': '' },
+	panes: [],
+	// (rows closer together than on the settings tab, for the page's first ten keys to show)
+	setup: (page) => page.addStyleTag({ content: '.setting-item { padding: 5px 0 !important }' }).then(() => showSettings(page, 'Editing')),
+}, async (page) => {
 	await sleep(500);
-	await key(page, 'Enter', 1000);
-	await inHand('b', 'Black stone');
-	await tap(page, 0, 'cc');
-	await tap(page, 0, 'gc');
-	await sleep(700);
-	await inHand('w', 'White stone');
-	await tap(page, 0, 'cg');
-	await tap(page, 0, 'gg');
-	await sleep(700);
-	await inHand('t', 'Triangle, square');
-	await tap(page, 0, 'gg');
-	await sleep(700);
-	await inHand('l', 'Line segment or arrow');
-	await drag(page, 0, 'cc', 'ee');
-	await sleep(700);
-	await inHand('h', 'Highlight, dim');
-	await drag(page, 0, 'dd', 'ff');
-	await sleep(700);
-	await page.mouse.move(W - 40, H - 30, { steps: 10 });
+	await press(page, page.locator('.setting-item.mod-navigable', { hasText: 'Keys' }), 12);
+	await sleep(1300);
+	const keyOf = (name) => page.locator('.setting-item:not(.setting-item-heading)', { hasText: name }).locator('button');
+	await press(page, keyOf('Letters and numbers'));
+	await sleep(900);
+	await key(page, 'l', 1800);
+	if ((await keyOf('Letters and numbers').textContent()) !== 'L' || (await keyOf('Line segments and arrows').textContent()) !== 'A') throw new Error('keys: L and A did not change places');
+	await press(page, page.locator('.setting-item-heading button'));
+	await sleep(1800);
+	if ((await keyOf('Letters and numbers').textContent()) !== 'A') throw new Error('keys: the usual keys did not come back');
+});
+
+// 10. The last move: a ring round its stone, on the board at rest; stepping back, then into a
+// variation, whose moves are numbered from 1; Esc, and the board is at rest again. (The game rests
+// on a black stone, whose ring shows best.)
+const VARIED = '(;GM[1]FF[4]SZ[9];B[ee];W[gc];B[cg];W[cc];B[dc];W[cd];B[ge](;W[gf];B[hf])(;W[ff];B[fg];W[gf]))';
+
+await record('lastmove', {
+	files: { 'Moves.md': '# A game\n\n```kifu\nview: full\nscale: 190%\n' + VARIED + '\n```\n' },
+	panes: [{ path: 'Moves.md', mode: 'source' }],
+	data: { revealPanel: false },
+}, async (page) => {
+	await page.locator('.kifu').first().evaluate((e) => e.focus());
+	await sleep(1500);
+	await key(page, 'ArrowLeft', 1200);
+	await key(page, 'ArrowDown', 1400);
+	await key(page, 'ArrowRight', 1100);
+	await key(page, 'ArrowRight', 1700);
+	const numbers = await page.locator('.kifu-svg .kifu-text').allTextContents();
+	if (numbers.sort().join() !== '1,2,3') throw new Error(`lastmove: the variation is numbered ${numbers.join()}`);
 	await key(page, 'Escape', 1800);
 });
 

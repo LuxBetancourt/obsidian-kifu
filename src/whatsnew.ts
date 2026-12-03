@@ -18,8 +18,35 @@ export interface News {
 	image: string;
 }
 
-/** Newest first. A feature belongs to the version that brought it. */
+/**
+ * Newest first. A feature belongs to the version that brought it. (1.8.0's keys went out when
+ * 1.9.0 changed them: its picture, at its tag, shows the keys as they were.)
+ */
 export const NEWS: News[] = [
+	{
+		version: '1.9.0',
+		title: msg('Kifu in your language'),
+		text: msg("Kifu's buttons, menus, messages and settings come in Japanese, Simplified and Traditional Chinese, Korean, French, German and Spanish as well as English. They follow Obsidian's language; Settings → Kifu → Language picks another. All but English are AI translations, and may have mistakes."),
+		image: 'language.gif',
+	},
+	{
+		version: '1.9.0',
+		title: msg("A board's own look"),
+		text: msg('While a board is unlocked, the sliders button under the lock lists what that board can have apart from the settings: coordinates, size, colors, alignment, the ring on the last move, comments, and how highlights and arrows look. Right-clicking a board in the editor gives the same list, under Kifu. A choice writes its line into the block, such as "coords: on".'),
+		image: 'look.gif',
+	},
+	{
+		version: '1.9.0',
+		title: msg('Choose your keys'),
+		text: msg('With the keyboard on a board, Enter unlocks it and a letter takes up a tool; press it again for the next choice. Labels are now on A, and lines and arrows on L. Settings → Kifu → Keys lists them, and gives any of them another key: click it, then press the new one.'),
+		image: 'keys.gif',
+	},
+	{
+		version: '1.9.0',
+		title: msg('A ring on the last move'),
+		text: msg('A ring marks the last move, on a board at rest too. Settings → Kifu → Last move turns it off, or "last: off" for one board. And a variation\'s moves are numbered from 1, from where it leaves the main line, on the board and in the move tree.'),
+		image: 'lastmove.gif',
+	},
 	{
 		version: '1.8.0',
 		title: msg('Shapes, arrows and highlights'),
@@ -31,12 +58,6 @@ export const NEWS: News[] = [
 		title: msg('Count the territory'),
 		text: msg('The highlight button\'s choices include territory: marked by hand for either side, or worked out for you. Taken up, it guesses which stones are dead and counts both sides at once, estimating what is still open in a game not over. A click on stones makes them dead or alive again.'),
 		image: 'territory.gif',
-	},
-	{
-		version: '1.8.0',
-		title: msg('Keys for the tools'),
-		text: msg('With the keyboard on a board, Enter unlocks it and a letter takes up a tool: B and W for stones, T, S, C and X for shapes, L for labels, A for arrows, H for highlights, E for the eraser. Press it again for the next choice. The buttons\' tooltips show their keys.'),
-		image: 'keys.gif',
 	},
 	{
 		version: '1.7.0',
