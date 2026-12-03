@@ -155,8 +155,13 @@ function applySetup(node: SgfNode, board: Board, num: Int32Array | null): void {
 	board.ko = -1;
 }
 
+/** Does the node give its move a number of its own (MN[])? */
+export function ownNumber(node: SgfNode): boolean {
+	return parseInt(node.props.MN?.[0] ?? '') > 0;
+}
+
 /** The move number a node carries: counts moves, honouring MN[] renumbering. */
-function nextMoveNo(node: SgfNode, prev: number): number {
+export function nextMoveNo(node: SgfNode, prev: number): number {
 	const mn = node.props.MN;
 	if (mn) {
 		const v = parseInt(mn[0]);

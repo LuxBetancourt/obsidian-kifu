@@ -47,7 +47,7 @@ What a locked board shows:
 
 ## Editing
 
-While a board is unlocked the whole board is shown, with the part that will be hidden afterwards faded, and the moves carry their numbers (unless a `numbers:` line or the settings say otherwise).
+While a board is unlocked the whole board is shown, with the part that will be hidden afterwards faded, and the moves carry their numbers (unless a `numbers:` line or the settings say otherwise): on the main line their place in the game, in a variation 1, 2, 3… from where it leaves the main line (see *Figures and numbers*).
 
 ![A board being edited, with the move tree beside it](docs/editing.png)
 
@@ -138,6 +138,8 @@ For a stretch of a longer game, give the moves:
 | `move: 50` | just the position after move 50, no numbers |
 
 A figure is drawn the way kifu are printed: a stone captured during the figure stays where it was, and a move played on an occupied point is listed underneath ("⑦ at ③"). As soon as you step through the moves or play on, you see the real position.
+
+A **variation** is numbered on its own, as variation diagrams are printed: its first move is 1, counted from where it leaves the main line, and only its own stones carry numbers. A variation that branches off a variation counts on (after its third move, the next is 4). That holds locked or not, so a move you try after stepping back from where a locked board rests is 1 too. The move tree and the line under it count the same way; the panel's header keeps the move's place in the whole game. A problem's lines all count from its start, and a file that numbers a variation itself (`MN[]`) keeps its numbers.
 
 To number stones that are *not* moves — or to start anywhere you like — use the label tool and type the first number into its box.
 
@@ -307,7 +309,7 @@ The board asks Josekipedia for the position one move at a time, as its own pages
 
 The panel lives in the right sidebar (command **Kifu: Show move tree**; on a computer it also comes forward when you unlock a board). It follows the board you last used and shows
 
-- the tree, moves running downwards and variations branching to the right — click any move to go there, or right-click it for a menu: go there; mark its line ✓ or ✗, move its variation up, open the board there (⚑), edit its comment, or delete it and what follows (these are greyed out while the board is locked); dashed stones are ones you played on a locked board and are not saved;
+- the tree, moves running downwards and variations branching to the right, each variation numbered from 1 as on the board — click any move to go there, or right-click it for a menu: go there; mark its line ✓ or ✗, move its variation up, open the board there (⚑), edit its comment, or delete it and what follows (these are greyed out while the board is locked); dashed stones are ones you played on a locked board and are not saved;
 - ✓ / ✗ on lines that carry a verdict, a dot on moves that have a comment, and a small ⚑ over the position a `move:` line opens the board at;
 - the comment of the current move, with any markdown rendered (bold, italics, links, Obsidian wikilinks) while the board is locked, and a plain text box to edit it while unlocked. Drag the line between the tree and the comment to give the comment more room or less; the panel keeps that height (a double click on the line gives the comment back its own size);
 - above the tree, the game's name, players and result; while the board is unlocked, the ⓘ button beside them opens **Game info**, a form for the game name, event, round, date, place, the players and their ranks, komi, handicap, rules, result and source (the SGF properties GN, EV, RO, DT, PC, PB, BR, PW, WR, KM, HA, RU, RE, SO). An empty field takes the property away; one undo puts it all back.

@@ -2429,7 +2429,7 @@ await scenario('right-clicking a move in the move tree: go there, mark, promote,
 	assert.deepEqual(await rightClick(1, 3), { prevented: true, items: ['Go here', '—', 'Mark line correct (off)', 'Mark line incorrect (off)', 'Move variation up (off)', 'Open the board here (off)', '—', 'Edit comment (off)', 'Delete this move and what follows (off)'] }); // the variation B[fe]: col 1, row 3 (the root takes row 0)
 	assert.equal(await rightClick(3, 5), null);
 	await pick('Go here');
-	assert.equal(await move(), 'Black 3 · F5');
+	assert.equal(await move(), 'Black 1 · F5'); // (a variation counts from 1 where it leaves the main line)
 	// unlocked: the editing items, the board going to the node first
 	await toggleLock(page);
 	await sleep(100);
@@ -2462,6 +2462,42 @@ await scenario('right-clicking a move in the move tree: go there, mark, promote,
 	await pick('Delete this move and what follows');
 	await sleep(700);
 	assert.match(await doc(page), /\(;SZ\[9\];B\[dd\];W\[ee\];B\[fe\]\)/);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* A variation counts its moves from 1 where it leaves the main line, in the move tree, under
+   it and on the board; a variation of a variation counts on. The main line keeps the game's. */
+await scenario('a variation is numbered from 1 where it leaves the main line, in the move tree and on the board', {
+	files: { 'V.md': '# V\n\n```kifu\n(;SZ[9];B[dd];W[ee];B[ff](;W[gg];B[cc])(;W[cc];B[gg](;W[hh])(;W[bb])))\n```\n' },
+	panes: [{ path: 'V.md', mode: 'source' }], autosave: 100,
+}, async (page) => {
+	await page.evaluate(() => window.harness.plugin.showPanel(true));
+	await toggleLock(page); // (the panel follows the board; unlocked, every move of the main line has its number)
+	await sleep(100);
+	// the tree in the order it is drawn: the main line, the variation, the variation off it
+	const tree = () => page.evaluate(() => [...document.querySelectorAll('.kifu-t-num')].map((t) => t.textContent));
+	assert.deepEqual(await tree(), ['1', '2', '3', '4', '5', '1', '2', '3', '3']);
+	const move = () => page.locator('.kifu-p-move').textContent();
+	// a node of the tree at (col, row): PAD 6, CELL 26, the root on row 0
+	const node = async (col, row) => {
+		const box = await page.locator('.kifu-t').boundingBox();
+		await page.mouse.click(box.x + 6 + 26 * col + 13, box.y + 6 + 26 * row + 13);
+		await sleep(100);
+	};
+	await node(2, 6);
+	assert.equal(await move(), 'White 3 · B8');
+	assert.equal(await labels(page), '1,2,3');
+	assert.equal(await page.locator('.kifu-p-pos').textContent(), 'Move 6'); // (the header keeps the game's count)
+	await node(0, 5);
+	assert.equal(await move(), 'Black 5 · C7');
+	assert.equal(await labels(page), '1,2,3,4,5');
+	// locked, the same
+	await toggleLock(page);
+	await sleep(300);
+	await node(1, 4);
+	assert.equal(await move(), 'White 1 · C7');
+	assert.equal(await labels(page), '1');
+	assert.deepEqual(await tree(), ['1', '2', '3', '4', '5', '1', '2', '3', '3']);
 	assert.deepEqual(await notices(page), []);
 });
 

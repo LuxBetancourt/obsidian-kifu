@@ -28,7 +28,7 @@ import {
 	unescapeText,
 	xy2pt,
 } from './sgf';
-import { FigureNote, Replay, buildFigure, replay } from './goban';
+import { FigureNote, Replay, buildFigure, nextMoveNo, ownNumber, replay } from './goban';
 import {
 	Numbers,
 	Rect,
@@ -636,11 +636,38 @@ export class Session {
 	/** Which moves get numbers, and what the first of them is called. */
 	numbering(): { from: number; start: number } | null {
 		const n = this.numbers;
-		if (n) return n.off ? null : { from: n.from, start: n.start ?? n.from };
-		if (!this.host.settings.numberPlayed) return null;
-		// On a locked board the moves played from the resting position are numbered from 1.
-		// While editing, every move shows its place in the sequence.
+		if (n ? n.off : !this.host.settings.numberPlayed) return null;
+		// A variation counts from 1 where it leaves the main line, locked or not: only its own
+		// moves are numbered (whatever a numbers: line says the figure numbers). A move tried
+		// on a locked board after stepping back from where it rests is one too.
+		const base = this.variationBase();
+		if (base !== null) return { from: base + 1, start: 1 };
+		if (n) return { from: n.from, start: n.start ?? n.from };
+		// On the main line a locked board numbers the moves played from the resting position
+		// from 1; while editing, every move shows its place in the game.
 		return { from: (this.edit ? this.startNo : this.homeNo) + 1, start: 1 };
+	}
+
+	/**
+	 * Where the moves of a variation are counted from, for a node off the main line: the
+	 * number of the last move before the line leaves it, so that the variation's first move
+	 * is 1, and a variation of a variation carries the count on. Null on the main line; in a
+	 * problem, whose lines all count from its start; and where the file numbers the line
+	 * itself (an MN on a move of it, up to the node). The move tree counts the same way.
+	 */
+	variationBase(node: SgfNode = this.cur): number | null {
+		if (this.problem) return null;
+		const path = pathTo(node);
+		let no = 0;
+		let base: number | null = null;
+		for (let k = 1; k < path.length; k++) {
+			const n = path[k];
+			if (base === null && n !== path[k - 1].children[0]) base = no;
+			if (!getMove(n, this.w, this.h)) continue;
+			if (base !== null && ownNumber(n)) return null;
+			no = nextMoveNo(n, no);
+		}
+		return base;
 	}
 
 	private info(): { problem: boolean; anyCorrect: boolean } {

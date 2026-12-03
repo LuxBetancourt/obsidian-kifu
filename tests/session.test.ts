@@ -333,12 +333,13 @@ test('home: move and numbers options pick the resting position', () => {
 	s.last();
 	s.first();
 	assert.equal(s.cur, s.root);
-	// a move played above the resting position has no number, so it gets the dot
+	// a move played above the resting position leaves the main line there: a variation, from 1
 	s = make('move: 3\n(;SZ[9];B[aa];W[bb];B[cc];W[dd])');
 	s.prev();
 	s.prev();
 	click(s, 'hh');
-	assert.equal(s.model().labels.size, 0);
+	assert.deepEqual([...s.model().labels.values()], ['1']);
+	assert.equal(label(s, 'hh'), '1');
 	assert.equal(s.model().last, 7 * 9 + 7);
 });
 
@@ -1601,6 +1602,60 @@ test('numbers while editing: every move shows its place; locked, only what is pl
 	f.setEdit(true);
 	assert.equal(label(f, 'aa'), undefined);
 	assert.equal(label(f, 'bb'), '7');
+});
+
+test('numbers in a variation: 1, 2, 3 from where it leaves the main line; a variation of it counts on', () => {
+	// main line ee cc gg cg gc; a variation after move 3: gc cg, then dd, or ff (a variation of it)
+	const GAME = '(;SZ[9];B[ee];W[cc];B[gg](;W[cg];B[gc])(;W[gc];B[cg](;W[dd])(;W[ff])))';
+	const nodeAt = (s: Session, ...kids: number[]) => kids.reduce((n, k) => n.children[k], s.root);
+	const s = make(GAME);
+	s.setEdit(true);
+	const variation = nodeAt(s, 0, 0, 0, 1);
+	s.goto(nodeAt(s, 0, 0, 0, 1, 0, 0));
+	assert.deepEqual(['gc', 'cg', 'dd'].map((p) => label(s, p)), ['1', '2', '3']);
+	// the main line's stones before it are not numbered: the variation's own are
+	assert.deepEqual(['ee', 'cc', 'gg'].map((p) => label(s, p)), [undefined, undefined, undefined]);
+	assert.equal(s.variationBase(), 3);
+	assert.equal(s.variationBase(variation), 3);
+	s.goto(nodeAt(s, 0, 0, 0, 1, 0, 1));
+	assert.deepEqual(['gc', 'cg', 'ff'].map((p) => label(s, p)), ['1', '2', '3']);
+	// the main line keeps the game's numbers
+	s.goto(nodeAt(s, 0, 0, 0, 0, 0));
+	assert.equal(s.variationBase(), null);
+	assert.deepEqual(['ee', 'cc', 'gg', 'cg', 'gc'].map((p) => label(s, p)), ['1', '2', '3', '4', '5']);
+	// locked, the same in the variation; on the main line, what is played from where it rests
+	s.setEdit(false);
+	s.goto(nodeAt(s, 0, 0, 0, 1, 0, 1));
+	assert.deepEqual(['gc', 'cg', 'ff', 'ee'].map((p) => label(s, p)), ['1', '2', '3', undefined]);
+	// a move tried on a locked board after stepping back from its resting position
+	const r = make('(;SZ[9];B[ee];W[cc];B[gg])');
+	r.prev();
+	r.prev();
+	click(r, 'dd');
+	assert.equal(label(r, 'dd'), '1');
+	assert.equal(label(r, 'ee'), undefined);
+	// a problem: its lines all count from its start
+	const p = make('(;GM[1]SZ[19]AB[pb][qc][rc]AW[oc][pd][qd][rd];B[sb](;W[sc];B[ra])(;W[ra];B[sc]))');
+	assert.equal(p.problem, true);
+	p.setEdit(true);
+	p.goto(nodeAt(p, 0, 1, 0));
+	assert.equal(p.variationBase(), null);
+	assert.deepEqual(['sb', 'ra', 'sc'].map((pt) => label(p, pt)), ['1', '2', '3']);
+	// the file numbers a variation itself (MN): its numbers stand, from the move that says so
+	const mn = make('(;SZ[9];B[ee];W[cc](;B[gg])(;B[cg]MN[10];W[gc]))');
+	mn.setEdit(true);
+	mn.goto(nodeAt(mn, 0, 0, 1, 0));
+	assert.equal(mn.variationBase(), null);
+	assert.deepEqual(['cg', 'gc'].map((pt) => label(mn, pt)), ['10', '11']);
+	const later = make('(;SZ[9];B[ee];W[cc](;B[gg])(;B[cg];W[gc]MN[20];B[dd]))');
+	assert.equal(later.variationBase(nodeAt(later, 0, 0, 1)), 2);
+	assert.equal(later.variationBase(nodeAt(later, 0, 0, 1, 0, 0)), null);
+	// numbers switched off stay off
+	for (const off of [make(GAME, { numberPlayed: false }), make('numbers: off\n' + GAME)]) {
+		off.setEdit(true);
+		off.goto(nodeAt(off, 0, 0, 0, 1, 0));
+		assert.equal(off.model().labels.size, 0);
+	}
 });
 
 test('a problem keeps its saved lines out of sight until asked, or until it is being edited', () => {

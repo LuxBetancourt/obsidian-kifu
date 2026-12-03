@@ -428,10 +428,15 @@ export class TreePanel extends ItemView {
 			const texts = svg(g, 'g'); // moved to the end below
 			const halos = svg(g, 'g'); // (these two too)
 			const badges = svg(g, 'g');
-			// walk the tree, counting moves as we go
-			const stack: [SgfNode, number][] = [[s.root, 0]];
+			// Walk the tree, counting moves as we go. A variation counts its own from 1 where it
+			// leaves the main line, and a variation of it carries the count on: each node takes
+			// along what is taken off (the number where its line left the main line), unless the
+			// file numbers the line itself (MN). As Session.variationBase, for the board.
+			const ownCount = !s.problem;
+			const stack: [SgfNode, number, number, boolean][] = [[s.root, 0, 0, true]];
 			while (stack.length) {
-				const [n, before] = stack.pop() as [SgfNode, number];
+				const [n, before, taken, main] = stack.pop() as [SgfNode, number, number, boolean];
+				let off = taken;
 				const at = L.at.get(n) as number;
 				const col = at % STRIDE;
 				const row = Math.floor(at / STRIDE);
@@ -450,6 +455,7 @@ export class TreePanel extends ItemView {
 				if (m) {
 					const mn = parseInt(n.props.MN?.[0] ?? '');
 					no = mn > 0 ? mn : before + 1;
+					if (mn > 0) off = 0;
 					const d = dot(cx, cy, RAD);
 					const shown = shownColor(o, m.color);
 					if (shown === 1) {
@@ -458,12 +464,13 @@ export class TreePanel extends ItemView {
 					} else if (n.temp) twhite += d;
 					else white += d;
 					if (labels) {
+						const num = no - off;
 						const t = svg(texts, 'text', {
 							x: cx,
-							y: cy + (no > 99 ? 3 : 3.6),
-							class: `kifu-t-num ${shown === 1 ? 'kifu-t-on-b' : 'kifu-t-on-w'}${no > 99 ? ' is-small' : ''}`,
+							y: cy + (num > 99 ? 3 : 3.6),
+							class: `kifu-t-num ${shown === 1 ? 'kifu-t-on-b' : 'kifu-t-on-w'}${num > 99 ? ' is-small' : ''}`,
 						});
-						t.textContent = m.pass ? '–' : String(no);
+						t.textContent = m.pass ? '–' : String(num);
 					}
 				} else {
 					other += `M${cx} ${cy - 6}l6 6l-6 6l-6-6z`;
@@ -480,7 +487,12 @@ export class TreePanel extends ItemView {
 					if (n.props.C && n.props.C[0]) notes += dot(cx + RAD + 1.5, cy + RAD - 2.5, 1.8);
 				}
 				for (let i = n.children.length - 1; i >= 0; i--) {
-					if (L.at.has(n.children[i])) stack.push([n.children[i], no]);
+					const c = n.children[i];
+					if (!L.at.has(c)) continue;
+					// the first child goes on with this node's line; another leaves it, and if
+					// that line is the main line, a variation begins: its moves count from 1
+					const leaves = ownCount && main && i > 0;
+					stack.push([c, no, leaves ? no : off, main && i === 0]);
 				}
 			}
 			const add = (d: string, cls: string) => {
@@ -552,7 +564,9 @@ export class TreePanel extends ItemView {
 				const [x, y] = o ? toShown(o, m.x, m.y, s.w, s.h) : [m.x, m.y];
 				where = pointName(x, y, o ? shownSize(o, s.w, s.h)[1] : s.h);
 			}
-			el(info, 'span', 'kifu-p-move', `${color === 1 ? 'Black' : 'White'} ${s.position().moveNo} · ${where}`);
+			// (in a variation, its own count, as on the tree; the header above keeps the game's)
+			const no = s.position().moveNo - (s.variationBase() ?? 0);
+			el(info, 'span', 'kifu-p-move', `${color === 1 ? 'Black' : 'White'} ${no} · ${where}`);
 		} else {
 			el(info, 'span', 'kifu-p-move', n.parent ? 'Position' : 'Start');
 		}
