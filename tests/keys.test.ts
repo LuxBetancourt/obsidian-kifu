@@ -7,11 +7,12 @@ function press(key: string, more: Partial<KeyboardEvent> = {}): KeyboardEvent {
 	return { key, code: '', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, isComposing: false, ...more } as KeyboardEvent;
 }
 
-test('the usual keys: A for labels, L for line segments and arrows, each key once', () => {
+test('the usual keys: A for labels (Shift+A capital letters), L for line segments and arrows, each key once', () => {
 	const { keyOf, actionOf } = keyBindings({});
 	assert.equal(keyOf.get('label'), 'a');
 	assert.equal(keyOf.get('line'), 'l');
 	assert.equal(actionOf.get('a'), 'label');
+	assert.equal(actionOf.get('shift+a'), 'capitals');
 	assert.equal(actionOf.get('l'), 'line');
 	assert.equal(actionOf.get('shift+p'), 'pass');
 	assert.equal(new Set(KEY_ACTIONS.map((a) => a.key)).size, KEY_ACTIONS.length);
@@ -62,13 +63,34 @@ test('a key another action has: the two change places; only what differs from th
 	assert.deepEqual(rebind({ erase: 'q' }, 'erase', 'q'), { erase: 'q' });
 });
 
-test('a settings file edited by hand: two actions on one key, the first in the list keeps it', () => {
-	const { keyOf, actionOf } = keyBindings({ black: 'w' });
-	assert.equal(actionOf.get('w'), 'black');
-	assert.equal(keyOf.get('white'), 'w');
+test('a settings file edited by hand: two actions given one key, the first in the list keeps it', () => {
+	const { keyOf, actionOf } = keyBindings({ black: 'q', white: 'q' });
+	assert.equal(actionOf.get('q'), 'black');
+	assert.equal(keyOf.get('white'), '');
+	// a key chosen for one action that is another's usual key: the other has none
+	const usual = keyBindings({ black: 'w' });
+	assert.equal(usual.actionOf.get('w'), 'black');
+	assert.equal(usual.keyOf.get('white'), '');
 	// (a key that cannot be one is not taken)
 	assert.equal(keyBindings({ black: 'Enter' }).keyOf.get('black'), 'b');
 	assert.equal(validKey('shift+#'), false);
 	assert.equal(validKey('B'), false);
 	assert.equal(validKey(' '), false);
+});
+
+test('an action that came with a usual key someone had chosen for another (Shift+A, capitals): that one keeps it', () => {
+	// Shift+A given to lines before capital letters came with it
+	const before = { line: 'shift+a' };
+	const { keyOf, actionOf } = keyBindings(before);
+	assert.equal(actionOf.get('shift+a'), 'line');
+	assert.equal(keyOf.get('capitals'), '');
+	assert.equal(keyOf.get('label'), 'a');
+	// capital letters given a key of their own
+	assert.deepEqual(rebind(before, 'capitals', 'q'), { capitals: 'q', line: 'shift+a' });
+	// given Shift+A: lines go back to their usual key
+	assert.deepEqual(rebind(before, 'capitals', 'shift+a'), {});
+	// lines given another key: capital letters have Shift+A again
+	const moved = rebind(before, 'line', 'k');
+	assert.deepEqual(moved, { line: 'k' });
+	assert.equal(keyBindings(moved).keyOf.get('capitals'), 'shift+a');
 });

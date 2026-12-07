@@ -41,7 +41,8 @@ import { WhatsNew, newsSince } from './whatsnew';
 import { SGF_VIEW, SgfView } from './sgfview';
 import { registerSgfEmbeds } from './sgfembed';
 import { BoardView } from './ui/boardview';
-import { TREE_ICON } from './ui/dom';
+import { TREE_ICON, icon } from './ui/dom';
+import { LOCK_SHOT } from './ui/lockshot';
 import { TreePanel } from './ui/panel';
 import { addLookItems } from './ui/lookmenu';
 import { PanelPlace } from './panelplace';
@@ -269,6 +270,8 @@ export default class KifuPlugin extends Plugin implements Host {
 		const fresh = !seen && !(await this.app.vault.adapter.exists(`${this.manifest.dir ?? ''}/data.json`));
 		const items = fresh ? [] : newsSince(seen, now);
 		this.settings.seenVersion = now;
+		// (new to Kifu: the first click on a locked board will say what the lock is for)
+		if (fresh) this.settings.unlockHint = true;
 		await this.#writeSettings();
 		if (!this.settings.whatsNew || !items.length) return;
 		new WhatsNew(this.app, now, items, () => {
@@ -1491,6 +1494,8 @@ export default class KifuPlugin extends Plugin implements Host {
 			new Notice(`Kifu: ${s.cantEdit}`);
 			return;
 		}
+		// (someone who has used a lock knows what it is for)
+		this.#hintDone();
 		const unlocked = (): void => {
 			// (on a phone the sidebar is a drawer that would cover the board)
 			if (s.edit && this.settings.revealPanel && !Platform.isMobile) void this.showPanel(false, true, true, this.#leafOf(s));
@@ -1514,6 +1519,29 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 		s.setEdit(!s.edit);
 		unlocked();
+	}
+
+	/**
+	 * New to Kifu (a fresh install, no lock used yet) and clicking a locked board that could be
+	 * unlocked: what the lock is for is said once, instead of the move being played. Was it?
+	 * (A board typed into a note arrives locked, and someone setting it up by clicking would
+	 * otherwise wonder why none of it was saved.)
+	 */
+	unlockHint(s: Session): boolean {
+		if (!this.settings.unlockHint || s.onlyRead || s.cantEdit) return false;
+		this.#hintDone();
+		// (unlocked meanwhile, say in another pane, or gone: nothing to do)
+		new UnlockHint(this, () => {
+			if (!s.edit && !s.gone) this.toggleLock(s);
+		}).open();
+		return true;
+	}
+
+	/** The hint about the lock is not wanted (any more). */
+	#hintDone(): void {
+		if (!this.settings.unlockHint) return;
+		this.settings.unlockHint = false;
+		void this.#writeSettings();
 	}
 
 	/** Lock a board that was left unlocked, now that it is shown only in the reading view. */
@@ -1855,7 +1883,15 @@ export default class KifuPlugin extends Plugin implements Host {
 	#panelDone(s: Session): void {
 		// (not while another board is unlocked on screen)
 		for (const o of [...this.#sessions, ...this.#detached]) if (o !== s && o.edit && o.views.size > 0) return;
-		this.#panelPlace?.putBack();
+		// The keyboard, on the board or in the panel, stays with the board. Obsidian gives it to
+		// the note's text when it closes a sidebar that holds the pane in use, and a press in the
+		// panel (on its lock, say) makes the panel that pane: Enter would then go into the note.
+		// A panel put out of sight loses it too (once its sidebar has slid shut, it goes nowhere).
+		// (Where the panel stays on show with the keyboard in it, it is left there.)
+		const view = s.lastView instanceof BoardView ? s.lastView : null;
+		const ours = !!view?.focusState() || this.#panelInUse();
+		const hidden = this.#panelPlace?.putBack() ?? false;
+		if (ours && view && !view.focusState() && (hidden || !this.#panelInUse())) view.takeKeyboard();
 	}
 
 	/** The pane of the board a session was last used in. */
@@ -1962,6 +1998,49 @@ class KeepPlayedPrompt extends Modal {
 		const save = row.createEl('button', { cls: 'mod-cta', text: t('Save') });
 		save.addEventListener('click', () => answer(true));
 		window.setTimeout(() => save.focus(), 0);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/**
+ * New to Kifu: what the lock is for, at the first click on a locked board (see unlockHint).
+ * The click plays nothing: unlocking here, the board is set up from where it was.
+ */
+class UnlockHint extends Modal {
+	#unlock: () => void;
+
+	constructor(plugin: KifuPlugin, unlock: () => void) {
+		super(plugin.app);
+		this.#unlock = unlock;
+	}
+
+	onOpen(): void {
+		this.setTitle(t('This board is locked'));
+		// each line beside an icon, so that their words line up: a "!" for what is not saved, and the
+		// lock as the board shows it (what to look for)
+		const line = (name: string, text: string): void => {
+			const p = this.contentEl.createEl('p', { cls: 'kifu-hint-line' });
+			icon(p, name);
+			p.createSpan({ text });
+		};
+		line('alert', t('Plays on a locked board are not saved.'));
+		line('lock', t('To unlock the board, click the lock next to it on the upper-right corner, or press Enter on it.'));
+		// and where it is: a board's corner, in the theme's colors (no alt text: the words above say it)
+		const dark = document.body.classList.contains('theme-dark');
+		this.contentEl.createDiv({ cls: 'kifu-hint-shot' }).createEl('img', {
+			attr: { src: dark ? LOCK_SHOT.dark : LOCK_SHOT.light, width: LOCK_SHOT.width, height: LOCK_SHOT.height, alt: '' },
+		});
+		const row = this.contentEl.createDiv({ cls: 'modal-button-container' });
+		row.createEl('button', { text: t('Keep it locked') }).addEventListener('click', () => this.close());
+		const unlock = row.createEl('button', { cls: 'mod-cta', text: t('Unlock it') });
+		unlock.addEventListener('click', () => {
+			this.close();
+			this.#unlock();
+		});
+		window.setTimeout(() => unlock.focus(), 0);
 	}
 
 	onClose(): void {

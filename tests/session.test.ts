@@ -629,6 +629,46 @@ test('undoing a label counts the label tool back with it, and redoing counts it 
 	assert.equal(s.nextLabel, '7');
 });
 
+test('taking off the label put down last counts the label tool back to it; one from further back leaves the count', () => {
+	const s = make('(;GM[1]SZ[9])');
+	s.setEdit(true);
+	s.setTool('label');
+	for (const pt of ['aa', 'bb', 'cc']) click(s, pt);
+	assert.equal(s.nextLabel, 'd');
+	// the last one: the count goes back to it, and the next click puts it down again
+	click(s, 'cc');
+	assert.equal(label(s, 'cc'), undefined);
+	assert.equal(s.nextLabel, 'c');
+	click(s, 'dd');
+	assert.equal(label(s, 'dd'), 'c');
+	assert.equal(s.nextLabel, 'd');
+	// one from further back: the count stays
+	click(s, 'aa');
+	assert.equal(label(s, 'aa'), undefined);
+	assert.equal(s.nextLabel, 'd');
+	// taken off from the last one back, one after another: back each time
+	click(s, 'dd');
+	click(s, 'bb');
+	assert.equal(s.nextLabel, 'b');
+	// undo puts the label back and the count with it; redo takes both again
+	s.undo();
+	assert.equal(label(s, 'bb'), 'b');
+	assert.equal(s.nextLabel, 'c');
+	s.redo();
+	assert.equal(label(s, 'bb'), undefined);
+	assert.equal(s.nextLabel, 'b');
+	// numbers and capitals count back too
+	s.setLabelStyle('1');
+	click(s, 'ee');
+	click(s, 'ff');
+	click(s, 'ff');
+	assert.equal(s.nextLabel, '2');
+	s.setLabelStyle('A');
+	click(s, 'gg');
+	click(s, 'gg');
+	assert.equal(s.nextLabel, 'A');
+});
+
 test('undo: comments are steps of their own, and nothing typed later is lost with an earlier step', () => {
 	const s = make('(;SZ[9]AB[cc]AW[dd];B[ee])');
 	s.setEdit(true);

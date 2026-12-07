@@ -47,6 +47,11 @@ export interface KifuSettings {
 	whatsNew: boolean;
 	/** The version whose news were last shown (or that was installed): '' before there was any. */
 	seenVersion: string;
+	/**
+	 * A fresh install whose user has not used a lock yet: the first click on a locked board says
+	 * what the lock is for, once (see the plugin's unlockHint).
+	 */
+	unlockHint: boolean;
 }
 
 export const DEFAULT_SETTINGS: KifuSettings = {
@@ -72,6 +77,7 @@ export const DEFAULT_SETTINGS: KifuSettings = {
 	goproblemsKey: '',
 	whatsNew: true,
 	seenVersion: '',
+	unlockHint: false,
 };
 
 /** Pixels between two lines at 100 % scale. */

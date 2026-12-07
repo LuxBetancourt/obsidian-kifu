@@ -113,24 +113,36 @@ export class PanelPlace {
 		return leaf;
 	}
 
-	/** Put back what bringing the panel forward changed, unless it has been changed by hand since. */
-	putBack(): void {
+	/**
+	 * Put back what bringing the panel forward changed, unless it has been changed by hand since.
+	 * Is the panel out of sight now (its pane closed, another tab shown over it, its sidebar closed)?
+	 */
+	putBack(): boolean {
 		const c = this.#change;
 		this.#change = null;
-		if (!c) return;
+		if (!c) return false;
 		const { leaf } = c;
-		if (!this.#ws.getLeavesOfType(VIEW_TYPE).includes(leaf)) return; // closed since
+		if (!this.#ws.getLeavesOfType(VIEW_TYPE).includes(leaf)) return false; // closed since
 		if (c.made) {
 			// the pane made for it: closed, if it is where it was put
-			if (leaf.parent === c.made) leaf.detach();
-			return;
+			if (leaf.parent !== c.made) return false;
+			leaf.detach();
+			return true;
 		}
 		// another tab chosen, the sidebar closed, the panel moved: all left as it is
-		if (shownTab(leaf) !== leaf) return;
-		if (c.dock && (c.dock.collapsed || (leaf.getRoot() as unknown) !== c.dock)) return;
+		if (shownTab(leaf) !== leaf) return false;
+		if (c.dock && (c.dock.collapsed || (leaf.getRoot() as unknown) !== c.dock)) return false;
 		const tabs = tabsOf(leaf);
-		if (c.tab && tabs?.children.includes(c.tab)) tabs.selectTab(c.tab);
-		if (c.dock && c.wasCollapsed) c.dock.collapse();
+		let hidden = false;
+		if (c.tab && tabs?.children.includes(c.tab)) {
+			tabs.selectTab(c.tab);
+			hidden = true;
+		}
+		if (c.dock && c.wasCollapsed) {
+			c.dock.collapse();
+			hidden = true;
+		}
+		return hidden;
 	}
 
 	/**

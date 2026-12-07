@@ -3,7 +3,7 @@
 // with the stand-in's switch both ways.
 import assert from 'node:assert/strict';
 import {
-	chromium, runner, pointXY, clickPoint, dragPoints, sleep, text, doc, notices, cap, stones, labels, lockBtn, tool, boardCount, isEditing, active, toggleLock,
+	chromium, runner, pointXY, clickPoint, dragPoints, sleep, text, doc, notices, cap, stones, labels, lockBtn, tool, boardCount, isEditing, active, toggleLock, hover,
 } from './lib.mjs';
 
 const browser = await chromium.launch();
@@ -2015,6 +2015,279 @@ await scenario('keys for the tools: a letter takes one up, again goes on to its 
 	assert.deepEqual(await notices(page), []);
 });
 
+/* Shift+A takes up the labels in capital letters (from the first not on the board). A label taken off
+   again with the label tool, when it is the one put down last, is the next one again. */
+await scenario('Shift+A: labels in capital letters; the label put down last, taken off, comes next again', {
+	files: { 'K.md': '# K\n\n```kifu\n(;GM[1]SZ[9];B[ee])\n```\n\nafter\n' }, live: ['K.md'], autosave: 150,
+}, async (page) => {
+	await sleep(300);
+	await toggleLock(page);
+	await sleep(250);
+	await page.keyboard.press('a');
+	await clickPoint(page, 0, 'cc');
+	await clickPoint(page, 0, 'dd');
+	assert.equal(await labels(page), '1,a,b'); // (1: the number on the move played)
+	// b taken off: b again
+	await clickPoint(page, 0, 'dd');
+	await clickPoint(page, 0, 'gc');
+	assert.equal(await labels(page), '1,a,b');
+	// a, from further back, taken off: c goes on
+	await clickPoint(page, 0, 'cc');
+	await clickPoint(page, 0, 'cg');
+	assert.equal(await labels(page), '1,b,c');
+	await page.keyboard.press('Shift+A');
+	await clickPoint(page, 0, 'gg');
+	assert.equal(await labels(page), '1,A,b,c');
+	await page.keyboard.press('Shift+A'); // (again: the same)
+	await clickPoint(page, 0, 'hh');
+	assert.equal(await labels(page), '1,A,B,b,c');
+	assert.equal(await tool(page, 'Letter or number').evaluate((b) => b.classList.contains('is-active')), true);
+	await sleep(700);
+	assert.match(blocks(await doc(page))[0], /LB\[/);
+	assert.deepEqual(await editorLog(page), []);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* With the keyboard on the move tree (after a click there), the keys of the tools and of the board's
+   buttons are the board's, as on the board itself; Enter unlocks a locked board. Locking from the panel
+   (Esc there, or its lock) puts the sidebar the board opened away again; Obsidian then gives the
+   keyboard to the note's text, and Enter would go into the note: the keyboard goes back to the board. */
+await scenario('the keys of the tools on the move tree; locking from the panel leaves the keyboard with the board, not the note', {
+	files: { 'K.md': '# K\n\n```kifu\n(;GM[1]SZ[9];B[ee])\n```\n\nafter\n' }, live: ['K.md'], autosave: 150,
+}, async (page) => {
+	await sleep(300);
+	const on = (title) => tool(page, title).evaluate((b) => b.classList.contains('is-active'));
+	// a click on the tree's first move: the board goes there, the keyboard is the panel's
+	const clickTree = async () => {
+		const box = await page.locator('.kifu-t').boundingBox();
+		await page.mouse.click(box.x + 6 + 13, box.y + 6 + 13);
+		assert.equal(await active(page), 'DIV.kifu-p-main');
+	};
+	const panelLock = (label) => page.locator(`.kifu-p-nav .kifu-btn[aria-label="${label}"]`);
+	const sidebar = () => page.evaluate(() => window.harness.app.workspace.rightSplit.collapsed ? 'closed' : 'open');
+	assert.equal(await sidebar(), 'closed');
+	await toggleLock(page);
+	await sleep(250);
+	assert.equal(await sidebar(), 'open');
+	await clickTree();
+	await page.keyboard.press('w');
+	assert.equal(await on('White stone'), true);
+	await page.keyboard.press('t');
+	assert.equal(await on('Triangle, square'), true);
+	await page.keyboard.press('Shift+A');
+	assert.equal(await on('Letter or number'), true);
+	await clickPoint(page, 0, 'dd');
+	assert.equal(await labels(page), 'A');
+	await sleep(700);
+	const text = await doc(page);
+	// Esc on the panel: locked, the sidebar closed again, the keyboard on the board; Enter unlocks
+	await clickTree();
+	await page.keyboard.press('Escape');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [false]);
+	assert.equal(await sidebar(), 'closed');
+	assert.equal(await active(page), 'DIV.kifu');
+	await page.keyboard.press('Enter');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [true]);
+	assert.equal(await doc(page), text);
+	// the panel's lock pressed while the board has the keyboard: it keeps it
+	assert.equal(await active(page), 'DIV.kifu');
+	await panelLock('Lock (stop editing)').click();
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [false]);
+	assert.equal(await sidebar(), 'closed');
+	assert.equal(await active(page), 'DIV.kifu');
+	await page.keyboard.press('Enter');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [true]);
+	// the panel's lock pressed while the panel has the keyboard: the board has it after
+	await clickTree();
+	await panelLock('Lock (stop editing)').click();
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [false]);
+	assert.equal(await active(page), 'DIV.kifu');
+	// with the sidebar open before, it stays open, and the keyboard in the panel: Enter there unlocks
+	await page.evaluate(() => window.harness.app.workspace.rightSplit.expand());
+	await clickTree();
+	await page.keyboard.press('Enter');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [true]);
+	await page.keyboard.press('Escape');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [false]);
+	assert.equal(await sidebar(), 'open');
+	assert.equal(await active(page), 'DIV.kifu-p-main');
+	await page.keyboard.press('Enter');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [true]);
+	// the keyboard on the tree, and the board's own lock, twice: the board's keys still work
+	await clickTree();
+	await toggleLock(page);
+	await sleep(300);
+	await toggleLock(page);
+	await sleep(300);
+	await page.keyboard.press('b');
+	assert.equal(await on('Black stone'), true);
+	assert.equal(await doc(page), text);
+	assert.deepEqual(await editorLog(page), []);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* The move tree brought forward over another tab of an open sidebar: locking from the panel shows that
+   tab again, which hides the panel with the keyboard in it (Obsidian leaves the keyboard where it is,
+   and a hidden element loses it to nothing); the board has it instead. */
+await scenario('locking from the move tree brought forward over another tab: the tab comes back, the keyboard goes to the board', {
+	files: { 'K.md': '# K\n\n```kifu\n(;GM[1]SZ[9];B[ee])\n```\n\nafter\n' }, live: ['K.md'], autosave: 150,
+}, async (page) => {
+	await sleep(300);
+	await page.evaluate(async () => {
+		const { O, app } = window.harness;
+		class Outline extends O.ItemView { getViewType() { return 'outline'; } getDisplayText() { return 'Outline'; } }
+		app._views.set('outline', (leaf) => new Outline(leaf));
+		const leaf = app.workspace.getRightLeaf();
+		await leaf.setViewState({ type: 'outline' });
+		app.workspace.rightSplit.children[0].selectTab(leaf);
+		app.workspace.rightSplit.expand();
+	});
+	const shown = () => page.evaluate(() => {
+		const t = window.harness.app.workspace.rightSplit.children[0];
+		return t.children[t.currentTab]?.view?.getViewType();
+	});
+	assert.equal(await shown(), 'outline');
+	await toggleLock(page);
+	await sleep(250);
+	assert.equal(await shown(), 'kifu-tree');
+	const box = await page.locator('.kifu-t').boundingBox();
+	await page.mouse.click(box.x + 6 + 13, box.y + 6 + 13);
+	assert.equal(await active(page), 'DIV.kifu-p-main');
+	await page.keyboard.press('Escape');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [false]);
+	assert.equal(await shown(), 'outline');
+	assert.equal(await active(page), 'DIV.kifu');
+	await page.keyboard.press('Enter');
+	await sleep(300);
+	assert.deepEqual(await isEditing(page), [true]);
+	assert.deepEqual(await editorLog(page), []);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* New to Kifu (a fresh install, no settings file yet): a click on a locked board, before any lock has
+   been used, says what the lock is for instead of playing; once. Not after an update, nor once a lock
+   has been used. */
+{
+	const hint = (page) => page.evaluate(() => {
+		const m = window.__obsidian.Modal.last;
+		return m?.isOpen ? m.title : null;
+	});
+	const saved = (page) => page.evaluate(() => JSON.parse(window.harness.plugin._data ?? '{}'));
+	const NOTE = { 'K.md': '# K\n\n```kifu\n(;GM[1]SZ[9];B[ee])\n```\n\nafter\n' };
+	await scenario('new to Kifu: the first click on a locked board says what the lock is for, once; "Unlock it" unlocks', {
+		files: NOTE, live: ['K.md'], autosave: 150, data: 'none', version: '1.9.0', newsDelay: 10,
+	}, async (page) => {
+		await sleep(300);
+		assert.equal((await saved(page)).unlockHint, true);
+		await hover(page);
+		await clickPoint(page, 0, 'cc');
+		assert.equal(await hint(page), 'This board is locked');
+		// (each line beside an icon, a "!" and the lock, so that their words line up)
+		const lines = await page.locator('.modal-content .kifu-hint-line').evaluateAll((ps) =>
+			ps.map((p) => [p.querySelector('.kifu-ic')?.dataset.icon, Math.round(p.querySelector('span').getBoundingClientRect().left)]));
+		assert.deepEqual(lines.map(([icon]) => icon), ['alert', 'lock']);
+		assert.equal(lines[0][1], lines[1][1]);
+		assert.deepEqual(await stones(page), { black: 1, white: 0 }); // (nothing played)
+		assert.equal((await saved(page)).unlockHint ?? false, false); // (a default is not written)
+		await page.locator('.modal-content button', { hasText: 'Unlock it' }).click();
+		await sleep(250);
+		assert.equal(await hint(page), null);
+		assert.deepEqual(await isEditing(page), [true]);
+		// the keyboard back on the board: its keys work
+		assert.equal(await active(page), 'DIV.kifu');
+		await page.keyboard.press('w');
+		assert.equal(await tool(page, 'White stone').evaluate((b) => b.classList.contains('is-active')), true);
+		// locked again, a click plays, with no word about the lock
+		await toggleLock(page);
+		await sleep(250);
+		await clickPoint(page, 0, 'cc');
+		assert.equal(await hint(page), null);
+		assert.deepEqual(await stones(page), { black: 1, white: 1 });
+		assert.deepEqual(await editorLog(page), []);
+		assert.deepEqual(await notices(page), []);
+	});
+	await scenario('new to Kifu, the hint about the lock: a board unlocked another way meanwhile stays unlocked with "Unlock it"', {
+		files: NOTE, live: ['K.md'], autosave: 150, data: 'none', version: '1.9.0', newsDelay: 10,
+	}, async (page) => {
+		await sleep(300);
+		await hover(page);
+		await clickPoint(page, 0, 'cc');
+		assert.equal(await hint(page), 'This board is locked');
+		await page.evaluate(() => { const p = window.harness.plugin; p.toggleLock(p.activeSession); });
+		await sleep(250);
+		assert.deepEqual(await isEditing(page), [true]);
+		await page.locator('.modal-content button', { hasText: 'Unlock it' }).click();
+		await sleep(250);
+		assert.equal(await hint(page), null);
+		assert.deepEqual(await isEditing(page), [true]);
+		assert.deepEqual(await notices(page), []);
+	});
+	// (the picture of where the lock is: src/ui/lockshot.ts, made by lockshot.mjs; its corner is the
+	// note's background in that theme, white or Obsidian's dark grey)
+	for (const dark of [false, true]) {
+		await scenario(`new to Kifu, the hint about the lock: its picture shows where the lock is, in the ${dark ? 'dark' : 'light'} theme's colors`, {
+			files: NOTE, live: ['K.md'], data: 'none', version: '1.9.0', newsDelay: 10, dark,
+		}, async (page) => {
+			await sleep(300);
+			await hover(page);
+			await clickPoint(page, 0, 'cc');
+			assert.equal(await hint(page), 'This board is locked');
+			const pic = await page.evaluate(async () => {
+				const img = window.__obsidian.Modal.last.contentEl.querySelector('.kifu-hint-shot img');
+				await img.decode();
+				const c = document.createElement('canvas');
+				c.width = img.naturalWidth;
+				c.height = img.naturalHeight;
+				const g = c.getContext('2d');
+				g.drawImage(img, 0, 0);
+				return { shown: [img.getAttribute('width'), img.getAttribute('height')].map(Number), taken: [img.naturalWidth, img.naturalHeight], corner: [...g.getImageData(2, 2, 1, 1).data] };
+			});
+			assert.deepEqual(pic.taken, pic.shown.map((n) => n * 2)); // (taken at twice its size, for sharp screens)
+			assert.deepEqual(pic.corner, dark ? [30, 30, 30, 255] : [255, 255, 255, 255]);
+		});
+	}
+	for (const [label, data, first] of [
+		['"Keep it locked": the board stays locked, and the next click plays', 'none', 'keep'],
+		['a lock used first: no word about it', 'none', 'lock'],
+		['an update: no word about the lock', { whatsNew: false }, null],
+	]) {
+		await scenario(`new to Kifu, the hint about the lock: ${label}`, {
+			files: NOTE, live: ['K.md'], autosave: 150, data, version: '1.9.0', newsDelay: 10,
+		}, async (page) => {
+			await sleep(300);
+			if (first === 'lock') {
+				await toggleLock(page);
+				await sleep(250);
+				await toggleLock(page);
+				await sleep(250);
+			}
+			await hover(page);
+			await clickPoint(page, 0, 'cc');
+			if (first === 'keep') {
+				assert.equal(await hint(page), 'This board is locked');
+				await page.locator('.modal-content button', { hasText: 'Keep it locked' }).click();
+				assert.equal(await hint(page), null);
+				assert.deepEqual(await isEditing(page), [false]);
+				await clickPoint(page, 0, 'cc');
+			}
+			assert.equal(await hint(page), null);
+			assert.deepEqual(await isEditing(page), [false]);
+			assert.deepEqual(await stones(page), { black: 1, white: 1 });
+			assert.equal((await saved(page)).unlockHint ?? false, false);
+			assert.deepEqual(await notices(page), []);
+		});
+	}
+}
+
 /* The keys of the tools, changed on the settings page (Editing, then Keys): each action's button shows
    its key, and once clicked waits for the next key, which nothing else hears (Esc leaves the key as it
    was; one with Ctrl is no key for a tool). A key another action had goes to that action in exchange.
@@ -2037,7 +2310,7 @@ await scenario('keys changed on the settings page: the board follows, a key take
 	await entry.click();
 	const rows = page.locator('.setting-item:not(.setting-item-heading)');
 	const keys = () => rows.locator('button').allTextContents();
-	const usual = ['P', 'Shift+P', 'B', 'W', 'T', 'S', 'C', 'X', 'A', 'L', 'H', 'E', 'R', '+', '-', '#', 'F'];
+	const usual = ['P', 'Shift+P', 'B', 'W', 'T', 'S', 'C', 'X', 'A', 'Shift+A', 'L', 'H', 'E', 'R', '+', '-', '#', 'F'];
 	assert.deepEqual(await keys(), usual);
 	const button = (name) => rows.filter({ hasText: name }).locator('button');
 	const label = button('Letters and numbers');
@@ -2079,7 +2352,7 @@ await scenario('keys changed on the settings page: the board follows, a key take
 	assert.equal(await on('Line segment or arrow'), true);
 	await page.keyboard.press('q');
 	assert.equal(await on('Eraser'), true);
-	assert.equal(await tool(page, 'Letter or number').getAttribute('aria-label'), 'Letter or number: a, A or 1 (L)');
+	assert.equal(await tool(page, 'Letter or number').getAttribute('aria-label'), 'Letter or number: a, A or 1 (L, Shift+A)');
 	assert.equal(await tool(page, 'Line segment or arrow').getAttribute('aria-label'), 'Line segment or arrow: drag from one point to another (A)');
 	// the usual keys back
 	await entry.click();
@@ -2090,7 +2363,42 @@ await scenario('keys changed on the settings page: the board follows, a key take
 	await board.evaluate((e) => e.focus());
 	await page.keyboard.press('a');
 	assert.equal(await on('Letter or number'), true);
+	assert.equal(await tool(page, 'Letter or number').getAttribute('aria-label'), 'Letter or number: a, A or 1 (A, Shift+A)');
+	assert.deepEqual(await notices(page), []);
+});
+
+/* Shift+A given to the lines in 1.9.0, before capital letters came with it as their usual key: the lines
+   keep it. Capital letters have no key (a dash on the Keys page, none in the tooltip) until given one. */
+await scenario('a key chosen before an update brought an action with it as its usual key stays with the action it was given to', {
+	files: { 'K.md': '# K\n\n```kifu\n(;GM[1]SZ[9];B[ee])\n```\n\nafter\n' }, live: ['K.md'], autosave: 150, data: { keys: { line: 'shift+a' } },
+}, async (page) => {
+	await sleep(300);
+	const on = (title) => tool(page, title).evaluate((b) => b.classList.contains('is-active'));
+	const board = page.locator('.cm-content .kifu').first();
+	await board.evaluate((e) => e.focus());
+	await page.keyboard.press('Enter');
+	await sleep(250);
+	await page.keyboard.press('Shift+A');
+	assert.equal(await on('Line segment or arrow'), true);
+	assert.equal(await on('Letter or number'), false);
 	assert.equal(await tool(page, 'Letter or number').getAttribute('aria-label'), 'Letter or number: a, A or 1 (A)');
+	assert.equal(await tool(page, 'Line segment or arrow').getAttribute('aria-label'), 'Line segment or arrow: drag from one point to another (Shift+A)');
+	// the Keys page: a dash for capital letters; given K, they have it, and the lines keep Shift+A
+	await page.evaluate(() => {
+		const t = window.harness.app._settingTabs[0];
+		document.getElementById('main').appendChild(t.containerEl);
+		t.display();
+	});
+	await page.locator('.setting-item.mod-navigable', { hasText: 'Keys' }).click();
+	const rows = page.locator('.setting-item:not(.setting-item-heading)');
+	const capitals = rows.filter({ hasText: 'Capital letters' }).locator('button');
+	assert.equal(await capitals.textContent(), '—');
+	await capitals.click();
+	await page.keyboard.press('k');
+	assert.equal(await capitals.textContent(), 'K');
+	assert.equal(await rows.filter({ hasText: 'Line segments and arrows' }).locator('button').textContent(), 'Shift+A');
+	await sleep(700);
+	assert.deepEqual(await page.evaluate(() => JSON.parse(window.harness.plugin._data).keys), { capitals: 'k', line: 'shift+a' });
 	assert.deepEqual(await notices(page), []);
 });
 

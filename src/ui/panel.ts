@@ -10,6 +10,7 @@ import { nodeMark } from '../session';
 import { SgfNode, getMove, getText, pathTo } from '../sgf';
 import { STRIDE, TreeLayout, layoutLine, layoutTree } from '../tree';
 import { clear, el, icon, iconButton, renderComment, setIcon, svg } from './dom';
+import { toolKey } from './boardview';
 import { GameInfoPrompt } from './gameinfo';
 import { t } from '../i18n';
 
@@ -278,8 +279,14 @@ export class TreePanel extends ItemView {
 				if (!s.edit) return;
 				if (!ev.repeat) s.deleteNode();
 				break;
+			case 'Enter':
+				// locked: unlock, as on the board (a button that has the keyboard keeps its own Enter)
+				if (s.edit || s.onlyRead || ev.target !== this.#main) return;
+				if (!ev.repeat) this.#plugin.toggleLock(s);
+				break;
 			default:
-				return;
+				// unlocked: the keys of the tools and of the board's buttons, as on the board itself
+				if (!s.edit || !toolKey(s, ev, this.#plugin.settings.keys)) return;
 		}
 		ev.preventDefault();
 		ev.stopPropagation();

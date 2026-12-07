@@ -350,6 +350,8 @@
 		// (what the workspace layout keeps of a view, and gives back when it is made again)
 		getState() { return {}; }
 		async setState() {}
+		// (told it has the keyboard, a view takes it where it wants it; Obsidian's own does nothing)
+		setEphemeralState() {}
 	}
 	class ItemView extends View {
 		constructor(leaf) {
@@ -391,6 +393,7 @@
 			inner.className = mode === 'source' ? 'cm-content cm-contentContainer' : 'markdown-preview-view markdown-rendered';
 			if (mode === 'source') inner.contentEditable = 'true';
 			this.contentEl.appendChild(inner);
+			this._inner = inner;
 			this._header.textContent = file.basename + (mode === 'source' ? '  ·  live preview' : '  ·  reading view');
 			this.renderer = new Renderer(this.app, inner, file.path, mode === 'source');
 			this.data = this.app.vault.files.get(file.path).data;
@@ -399,6 +402,12 @@
 		getViewType() { return 'markdown'; }
 		getMode() { return this.mode; }
 		getViewData() { return this.data; }
+		/** (as Obsidian's: given the keyboard, the editor takes it, or the reading view) */
+		setEphemeralState(e) {
+			if (!e?.focus) return;
+			if (this.mode !== 'source') this._inner.tabIndex = -1;
+			this._inner.focus({ preventScroll: true });
+		}
 		/** An edit made through the editor: every view of the note follows; the file is written later. */
 		_edit(text) {
 			this.data = text; this.dirty = true;
@@ -474,11 +483,17 @@
 		getRoot() { return this; }
 	}
 	class WorkspaceSidedock {
-		constructor(el) { this.containerEl = el; this.parent = null; this.children = [new WorkspaceTabs(this)]; }
+		constructor(el, ws) { this.containerEl = el; this.workspace = ws; this.parent = null; this.children = [new WorkspaceTabs(this)]; }
 		get collapsed() { return this.containerEl.classList.contains('is-collapsed'); }
-		collapse() { this.containerEl.classList.add('is-collapsed'); }
+		/** (as Obsidian's on a desktop: closing the sidebar that holds the pane in use gives the keyboard to the main area's last pane used) */
+		collapse() {
+			if (this.collapsed) return;
+			this.containerEl.classList.add('is-collapsed');
+			const ws = this.workspace;
+			if (ws.activeLeaf && ws.activeLeaf.getRoot() === this) ws.setActiveLeaf(ws.getMostRecentLeaf(ws.rootSplit), { focus: true });
+		}
 		expand() { this.containerEl.classList.remove('is-collapsed'); }
-		toggle() { this.containerEl.classList.toggle('is-collapsed'); }
+		toggle() { if (this.collapsed) this.expand(); else this.collapse(); }
 		getRoot() { return this; }
 	}
 
@@ -491,6 +506,11 @@
 			parent.insertBefore(this.containerEl, after ? after.containerEl.nextSibling : null);
 			this.view = null;
 			this.parent = null;
+			this.activeTime = 0;
+			// (as Obsidian's: a pane becomes the one in use when something in it takes the keyboard,
+			// or when it is pressed, before the press does anything else)
+			this.containerEl.addEventListener('focusin', () => app.workspace.setActiveLeaf(this));
+			this.containerEl.addEventListener('pointerdown', () => app.workspace.setActiveLeaf(this), { capture: true });
 			const ws = app.workspace;
 			const dock = parent === app._dom.right ? ws.rightSplit : parent === app._dom.left ? ws.leftSplit : null;
 			if (dock) {
@@ -513,6 +533,19 @@
 			if (state.state) await this.view.setState(state.state, { history: false });
 		}
 		getViewState() { return { type: this.view?.getViewType(), state: this.view?.getState() ?? {} }; }
+		/**
+		 * (as Obsidian's setEphemeralState({ focus: true }), what giving a pane the keyboard comes to:
+		 * whatever has it outside the pane lets go of it, and the view takes it, if it takes any)
+		 */
+		_focus() {
+			const doc = this.containerEl.ownerDocument;
+			const a = doc.activeElement;
+			if (a instanceof HTMLElement && a !== doc.body && a !== this.containerEl && !this.containerEl.contains(a)) {
+				a.blur();
+				doc.getSelection()?.removeAllRanges();
+			}
+			this.view?.setEphemeralState?.({ focus: true });
+		}
 		_setView(view) { this.view = view; view.load(); }
 		/** A file in this pane: a note as a reading view, a file of a registered type in its plugin's view. */
 		async openFile(file) {
@@ -542,8 +575,9 @@
 		constructor(app) {
 			super(); this.app = app; this._leaves = []; this.layoutReady = true; this.activeEditor = null; this.revealed = [];
 			this.rootSplit = new WorkspaceRoot();
-			this.rightSplit = new WorkspaceSidedock(app._dom.right);
-			this.leftSplit = new WorkspaceSidedock(app._dom.left);
+			this.rightSplit = new WorkspaceSidedock(app._dom.right, this);
+			this.leftSplit = new WorkspaceSidedock(app._dom.left, this);
+			this._clock = 0;
 		}
 		onLayoutReady(cb) { cb(); }
 		/** (Obsidian saves the layout, each view's state in it, a moment later; here it is counted) */
@@ -586,14 +620,20 @@
 			this.setActiveLeaf(n);
 			return n;
 		}
-		getMostRecentLeaf() {
-			const main = this._leaves.filter((l) => l.getRoot() === this.rootSplit);
-			return main.includes(this.activeLeaf) ? this.activeLeaf : (main[0] ?? null);
+		/** (as Obsidian's: of the panes on show there, the one used last; else the first) */
+		getMostRecentLeaf(root = this.rootSplit) {
+			const leaves = this._leaves.filter((l) => l.getRoot() === root);
+			let last = null;
+			for (const l of leaves) if (l.containerEl.style.display !== 'none' && (!last || last.activeTime < l.activeTime)) last = l;
+			return last ?? leaves[0] ?? null;
 		}
 		iterateRootLeaves(cb) { for (const l of this._leaves.slice()) if (l.getRoot() === this.rootSplit) cb(l); }
-		setActiveLeaf(leaf, params) {
-			this._activate(leaf);
-			if (params?.focus) leaf.containerEl.focus?.();
+		/** (as Obsidian's: the pane already in use is not made so again; given the keyboard, it is) */
+		setActiveLeaf(leaf, params, focus = false) {
+			if (params && typeof params === 'object') focus = !!params.focus;
+			if (!leaf || !leaf.containerEl.isConnected) return;
+			if (this.activeLeaf !== leaf) this._activate(leaf);
+			if (focus) leaf._focus();
 		}
 		/** test helper: open a file of a type a plugin registered, in a new pane, in that plugin's view */
 		async _openFile(path) {
@@ -610,6 +650,7 @@
 		/** test helper: give a pane the focus, as a click on its tab does */
 		_activate(leaf) {
 			this.activeLeaf = leaf;
+			if (leaf) leaf.activeTime = ++this._clock;
 			this.trigger('active-leaf-change', leaf);
 		}
 		/** test helper: open a note in a new pane */
@@ -881,8 +922,23 @@
 	class Modal {
 		constructor(app) { this.app = app; Modal.last = this; this.contentEl = document.createElement('div'); this.contentEl.className = 'modal-content'; }
 		setTitle(t) { this.title = String(t); return this; }
-		open() { this.isOpen = true; document.body.appendChild(this.contentEl); this.onOpen?.(); }
-		close() { if (!this.isOpen) return; this.isOpen = false; this.onClose?.(); this.contentEl.remove(); }
+		// (as Obsidian's: what had the keyboard lets go of it while the modal is open, and has it back when it closes)
+		open() {
+			if (this.isOpen) return;
+			this.isOpen = true;
+			this._focusBefore = document.activeElement;
+			this._focusBefore?.blur?.();
+			document.body.appendChild(this.contentEl);
+			this.onOpen?.();
+		}
+		close() {
+			if (!this.isOpen) return;
+			this.isOpen = false;
+			this.onClose?.();
+			this.contentEl.remove();
+			this._focusBefore?.focus?.({ preventScroll: true });
+			this._focusBefore = null;
+		}
 	}
 	class SuggestModal extends Modal { setPlaceholder(p) { this.placeholder = p; } }
 	class FuzzySuggestModal extends SuggestModal {}

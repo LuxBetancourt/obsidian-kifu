@@ -54,6 +54,7 @@ export function sanitize(data: unknown): KifuSettings {
 	pick('goproblemsKey', (v) => typeof v === 'string');
 	pick('whatsNew', bool);
 	pick('seenVersion', (v) => typeof v === 'string');
+	pick('unlockHint', bool);
 	return out;
 }
 
@@ -292,7 +293,8 @@ export class KifuSettingTab extends PluginSettingTab {
 	#keyButton(setting: Setting, id: string): () => void {
 		let stop = (): void => undefined;
 		setting.addButton((b) => {
-			const shown = (): string => keyLabel(keyBindings(this.#plugin.settings.keys).keyOf.get(id) ?? '');
+			// (a dash for an action without a key: see keyBindings)
+			const shown = (): string => keyLabel(keyBindings(this.#plugin.settings.keys).keyOf.get(id) ?? '') || '—';
 			b.setButtonText(shown());
 			b.buttonEl.addClass('kifu-key-button');
 			b.onClick(() => {

@@ -25,6 +25,7 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
 	{ id: 'CR', name: msg('Circle'), key: 'c' },
 	{ id: 'MA', name: msg('Cross'), key: 'x' },
 	{ id: 'label', name: msg('Letters and numbers; again: the next series'), key: 'a' },
+	{ id: 'capitals', name: msg('Capital letters (A, B, C…)'), key: 'shift+a' },
 	{ id: 'line', name: msg('Line segments and arrows; again: the other'), key: 'l' },
 	{ id: 'area', name: msg('Highlight; again: dim, territory'), key: 'h' },
 	{ id: 'erase', name: msg('Eraser'), key: 'e' },
@@ -67,33 +68,37 @@ export function keyLabel(k: string): string {
 }
 
 /**
- * The keys in force, from the settings' own ones (by action): each action's key, and the
- * action of each key. Where two actions came to have one key (the settings file edited by
- * hand), the first in the list keeps it.
+ * The keys in force, from the settings' own ones (by action): each action's key ('' for none),
+ * and the action of each key. A key chosen in the settings goes before a usual one: an action
+ * added in a later version, with a usual key someone had already given to another action
+ * (Shift+A, say), has no key until it is given one. Where two actions came to have one key all
+ * the same (the settings file edited by hand), the first in the list keeps it.
  */
 export function keyBindings(custom: Record<string, string>): { keyOf: Map<string, string>; actionOf: Map<string, string> } {
 	const keyOf = new Map<string, string>();
 	const actionOf = new Map<string, string>();
-	for (const a of KEY_ACTIONS) {
-		const k = validKey(custom[a.id]) ? custom[a.id] : a.key;
-		keyOf.set(a.id, k);
-		if (!actionOf.has(k)) actionOf.set(k, a.id);
-	}
+	const give = (id: string, k: string): void => {
+		const free = !actionOf.has(k);
+		keyOf.set(id, free ? k : '');
+		if (free) actionOf.set(k, id);
+	};
+	for (const a of KEY_ACTIONS) if (validKey(custom[a.id])) give(a.id, custom[a.id]);
+	for (const a of KEY_ACTIONS) if (!keyOf.has(a.id)) give(a.id, a.key);
 	return { keyOf, actionOf };
 }
 
 /**
  * The settings' own keys once `id` has been given key `k`: an action that had that key
- * takes the one `id` had (the two change places). Only keys that differ from the usual
- * ones are kept.
+ * takes the one `id` had (the two change places; when `id` had none, the other goes back to
+ * its usual key, if that is free). Only keys that differ from the usual ones are kept.
  */
 export function rebind(custom: Record<string, string>, id: string, k: string): Record<string, string> {
 	const { keyOf, actionOf } = keyBindings(custom);
-	const had = keyOf.get(id);
+	const had = keyOf.get(id) ?? '';
 	const other = actionOf.get(k);
 	const next = new Map(keyOf);
 	next.set(id, k);
-	if (other && other !== id && had) next.set(other, had);
+	if (other && other !== id) next.set(other, had);
 	const out: Record<string, string> = {};
 	for (const a of KEY_ACTIONS) {
 		const v = next.get(a.id);

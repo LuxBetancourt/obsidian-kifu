@@ -1415,7 +1415,7 @@ export class Session {
 				return;
 			}
 			case 'label': {
-				const had = (cur.props.LB ?? []).some((v) => v.slice(0, 2) === pt);
+				const had = (cur.props.LB ?? []).find((v) => v.slice(0, 2) === pt);
 				if (!had && !this.nextLabel && !this.marked(pt)) return; // nothing to write, nothing to clear
 				this.snapshot();
 				this.clearMarks(pt);
@@ -1423,6 +1423,14 @@ export class Session {
 					this.countingLabels();
 					addPoint(cur, 'LB', pt + ':' + escapeText(this.nextLabel).replace(/:/g, '\\:'));
 					this.nextLabel = bumpLabel(this.nextLabel);
+				} else if (had) {
+					// Taken off: the label put down last (the one the count is on from) is the next
+					// again, so a slip is mended in one click; one from further back leaves the count.
+					const text = unescapeText(had.slice(3));
+					if (bumpLabel(text) === this.nextLabel && text !== this.nextLabel) {
+						this.countingLabels();
+						this.nextLabel = text;
+					}
 				}
 				this.changed(true);
 				return;

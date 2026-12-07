@@ -392,6 +392,11 @@ export class CMMarkdownView extends O.ItemView {
 		return 'source';
 	}
 
+	/** (as Obsidian's: a note given the keyboard puts it in its text) */
+	setEphemeralState(e: { focus?: boolean } | null): void {
+		if (e?.focus) this.cm.focus();
+	}
+
 	/** Take back the last change made in this pane (what Ctrl+Z does here). */
 	undo(): boolean {
 		const inverse = this.history.pop();

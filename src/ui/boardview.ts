@@ -24,7 +24,7 @@ const TOOLS: [string, string, string, string[]][] = [
 	['black', 'black', msg('Black stone'), ['black']],
 	['white', 'white', msg('White stone'), ['white']],
 	['shape', 'TR', msg('Triangle, square, circle or cross'), ['TR', 'SQ', 'CR', 'MA']],
-	['label', 'label', msg('Letter or number: a, A or 1'), ['label']],
+	['label', 'label', msg('Letter or number: a, A or 1'), ['label', 'capitals']],
 	['line', 'arrow', msg('Line segment or arrow: drag from one point to another'), ['line']],
 	['area', 'highlight', msg('Highlight, dim or territory: click a point, or drag across a rectangle'), ['area']],
 	['erase', 'erase', msg('Eraser'), ['erase']],
@@ -32,11 +32,11 @@ const TOOLS: [string, string, string, string[]][] = [
 ];
 
 /**
- * The tools with a key (see keys.ts), on an unlocked board that has the keyboard: the key takes
- * up its tool as last used, and pressed again while the tool is in hand goes on to its next
- * choice (who plays next, the label series, line segment or arrow, highlight or dim), as a
- * click again on the button does. The shapes have a key each. (Other keys: #hotkey, and
- * #onKey for Enter.)
+ * The tools with a key (see keys.ts), on an unlocked board that has the keyboard (or whose move
+ * tree panel has it): the key takes up its tool as last used, and pressed again while the tool
+ * is in hand goes on to its next choice (who plays next, the label series, line segment or
+ * arrow, highlight or dim), as a click again on the button does. The shapes have a key each,
+ * and capital letters one of their own. (Other keys: toolKey, and #onKey for Enter.)
  */
 const TOOL_ACTIONS = new Set(['play', 'black', 'white', 'label', 'line', 'area', 'erase', 'crop']);
 const SHAPE_ACTIONS = new Set<string>(['TR', 'SQ', 'CR', 'MA']);
@@ -83,6 +83,79 @@ const CHOICES: Record<string, Choice[]> = {
 function nextChoice(id: string, current: string): string {
 	const list = CHOICES[id];
 	return list[(list.findIndex((c) => c.key === current) + 1) % list.length].key;
+}
+
+/**
+ * For a button with a palette: whether its tool is in hand, which choice is in force (the
+ * kind last used, while another tool is in hand), how to take the tool up, how to choose.
+ */
+function choiceOf(s: Session, id: string): { inHand: boolean; current: string; takeUp: () => void; choose: (key: string) => void } | null {
+	switch (id) {
+		case 'play':
+			return { inHand: s.tool === 'play', current: s.toPlay() === BLACK ? 'B' : 'W', takeUp: () => s.setTool('play'), choose: (k) => s.setPlayer(k === 'B' ? BLACK : WHITE) };
+		case 'shape':
+			return { inHand: isShape(s.tool), current: isShape(s.tool) ? s.tool : s.shape, takeUp: () => s.setTool(s.shape), choose: (k) => s.setTool(k as Shape) };
+		case 'label':
+			return { inHand: s.tool === 'label', current: s.labelStyle, takeUp: () => s.setTool('label'), choose: (k) => s.setLabelStyle(k as 'a' | 'A' | '1') };
+		case 'line':
+			return { inHand: isLine(s.tool), current: isLine(s.tool) ? s.tool : s.lineKind, takeUp: () => s.setTool(s.lineKind), choose: (k) => s.setTool(k as Line) };
+		case 'area':
+			return { inHand: isArea(s.tool), current: isArea(s.tool) ? s.tool : s.areaKind, takeUp: () => s.setTool(s.areaKind), choose: (k) => s.setTool(k as Area) };
+		default:
+			return null;
+	}
+}
+
+/**
+ * A tool's key (see TOOL_ACTIONS), as a click on its button but with no palette: the tool
+ * taken up as last used, or, in hand already, its next choice.
+ */
+function keyTool(s: Session, id: string): void {
+	const p = choiceOf(s, id);
+	if (!p) {
+		s.setTool(id as Tool);
+	} else if (!p.inHand) {
+		p.takeUp();
+	} else {
+		// (going on past territory worked out, untouched, takes its count back)
+		if (p.current === 'territory') s.takeBackScore();
+		p.choose(nextChoice(id, p.current));
+	}
+}
+
+/**
+ * A key for a tool or a button of the strip, on an unlocked board (see keys.ts): was it one?
+ * The same with the keyboard on the board or on the move tree panel, which is the board's too:
+ * a click on a move in the tree must not leave the tools' keys behind.
+ */
+export function toolKey(s: Session, ev: KeyboardEvent, custom: Record<string, string>): boolean {
+	const k = keyName(ev);
+	if (!k) return false;
+	const { keyOf, actionOf } = keyBindings(custom);
+	// ("=" is "+" without Shift, where they share a key)
+	const action = actionOf.get(k) ?? (k === '=' && keyOf.get('correct') === '+' ? 'correct' : null);
+	if (!action) return false;
+	// (a key held down does its work once)
+	if (ev.repeat) return true;
+	if (TOOL_ACTIONS.has(action)) {
+		// (the crop is not for an SGF file shown by itself: no button, no key)
+		if (!(action === 'crop' && s.fileView)) keyTool(s, action);
+	} else if (SHAPE_ACTIONS.has(action)) {
+		s.setTool(action as Shape);
+	} else if (action === 'capitals') {
+		// the labels, in capital letters at once (from the first one not on the board yet)
+		if (s.tool !== 'label') s.setTool('label');
+		if (s.labelStyle !== 'A') s.setLabelStyle('A');
+	} else if (action === 'pass') {
+		s.pass();
+	} else if (action === 'figure') {
+		if (!s.fileView) s.setFigure(!s.figure);
+	} else if (action === 'correct' || action === 'incorrect') {
+		if (s.cur.parent) s.mark(action);
+	} else if (action === 'start') {
+		if (!s.fileView && ((s.hasStart && s.cur === s.home) || s.canSetStart)) s.toggleStart();
+	}
+	return true;
 }
 
 /** The tools a click-drag paints a run of points with: play alternates and crop drags out a box, so not those. */
@@ -344,6 +417,11 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		const active = root.ownerDocument.activeElement;
 		if (!root.isConnected || !active || !root.contains(active)) return null;
 		return { pane: this.pane(), label: active === this.#labelInput };
+	}
+
+	/** Take the keyboard back: locking put the move tree away with it, or Obsidian gave it to the note's text (see the plugin's #panelDone). */
+	takeKeyboard(): void {
+		if (this.#root.isConnected && !this.readOnlyPane()) this.#root.focus({ preventScroll: true });
 	}
 
 	/* -------------------------------------------------------------- lifecycle */
@@ -781,7 +859,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 				b.addEventListener('pointerenter', (ev) => {
 					if (ev.pointerType !== 'mouse') return;
 					this.#keepPalette();
-					if (this.#paletteFor !== tool && this.#choice(s, tool)?.inHand) this.#openPalette(s, tool, true);
+					if (this.#paletteFor !== tool && choiceOf(s, tool)?.inHand) this.#openPalette(s, tool, true);
 				});
 				b.addEventListener('pointerleave', (ev) => {
 					if (ev.pointerType === 'mouse') this.#leavePalette();
@@ -830,7 +908,9 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		this.#keysShown = sig;
 		const { keyOf } = keyBindings(custom);
 		for (const [b, title, ids] of this.#keyed) {
-			b.setAttribute('aria-label', `${title} (${ids.map((id) => keyLabel(keyOf.get(id) ?? '')).join(', ')})`);
+			// (an action can be without a key: see keyBindings)
+			const keys = ids.map((id) => keyOf.get(id) ?? '').filter((k) => k !== '');
+			b.setAttribute('aria-label', keys.length ? `${title} (${keys.map(keyLabel).join(', ')})` : title);
 		}
 	}
 
@@ -840,7 +920,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	 * open, it goes on to the next choice. Any other button takes up its tool.
 	 */
 	#pick(s: Session, id: string): void {
-		const p = this.#choice(s, id);
+		const p = choiceOf(s, id);
 		if (!p) {
 			s.setTool(id as Tool);
 			return;
@@ -855,71 +935,6 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		}
 		if (!p.inHand) p.takeUp();
 		this.#openPalette(s, id);
-	}
-
-	/**
-	 * A tool's key (see TOOL_ACTIONS), as a click on its button but with no palette: the tool
-	 * taken up as last used, or, in hand already, its next choice.
-	 */
-	#keyTool(s: Session, id: string): void {
-		const p = this.#choice(s, id);
-		if (!p) {
-			s.setTool(id as Tool);
-		} else if (!p.inHand) {
-			p.takeUp();
-		} else {
-			// (going on past territory worked out, untouched, takes its count back)
-			if (p.current === 'territory') s.takeBackScore();
-			p.choose(nextChoice(id, p.current));
-		}
-	}
-
-	/** A key for a tool or a button of the strip, on an unlocked board: was it one? (See keys.ts.) */
-	#hotkey(s: Session, ev: KeyboardEvent): boolean {
-		const k = keyName(ev);
-		if (!k) return false;
-		const { keyOf, actionOf } = keyBindings(this.#plugin.settings.keys);
-		// ("=" is "+" without Shift, where they share a key)
-		const action = actionOf.get(k) ?? (k === '=' && keyOf.get('correct') === '+' ? 'correct' : null);
-		if (!action) return false;
-		// (a key held down does its work once)
-		if (ev.repeat) return true;
-		if (TOOL_ACTIONS.has(action)) {
-			// (the crop is not for an SGF file shown by itself: no button, no key)
-			if (!(action === 'crop' && s.fileView)) this.#keyTool(s, action);
-		} else if (SHAPE_ACTIONS.has(action)) {
-			s.setTool(action as Shape);
-		} else if (action === 'pass') {
-			s.pass();
-		} else if (action === 'figure') {
-			if (!s.fileView) s.setFigure(!s.figure);
-		} else if (action === 'correct' || action === 'incorrect') {
-			if (s.cur.parent) s.mark(action);
-		} else if (action === 'start') {
-			if (!s.fileView && ((s.hasStart && s.cur === s.home) || s.canSetStart)) s.toggleStart();
-		}
-		return true;
-	}
-
-	/**
-	 * For a button with a palette: whether its tool is in hand, which choice is in force (the
-	 * kind last used, while another tool is in hand), how to take the tool up, how to choose.
-	 */
-	#choice(s: Session, id: string): { inHand: boolean; current: string; takeUp: () => void; choose: (key: string) => void } | null {
-		switch (id) {
-			case 'play':
-				return { inHand: s.tool === 'play', current: s.toPlay() === BLACK ? 'B' : 'W', takeUp: () => s.setTool('play'), choose: (k) => s.setPlayer(k === 'B' ? BLACK : WHITE) };
-			case 'shape':
-				return { inHand: isShape(s.tool), current: isShape(s.tool) ? s.tool : s.shape, takeUp: () => s.setTool(s.shape), choose: (k) => s.setTool(k as Shape) };
-			case 'label':
-				return { inHand: s.tool === 'label', current: s.labelStyle, takeUp: () => s.setTool('label'), choose: (k) => s.setLabelStyle(k as 'a' | 'A' | '1') };
-			case 'line':
-				return { inHand: isLine(s.tool), current: isLine(s.tool) ? s.tool : s.lineKind, takeUp: () => s.setTool(s.lineKind), choose: (k) => s.setTool(k as Line) };
-			case 'area':
-				return { inHand: isArea(s.tool), current: isArea(s.tool) ? s.tool : s.areaKind, takeUp: () => s.setTool(s.areaKind), choose: (k) => s.setTool(k as Area) };
-			default:
-				return null;
-		}
 	}
 
 	/**
@@ -953,7 +968,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		clear(pal);
 		for (const c of CHOICES[id]) {
 			const choose = (): void => {
-				this.#choice(s, id)?.choose(c.key);
+				choiceOf(s, id)?.choose(c.key);
 				this.#closePalette();
 			};
 			const b = c.icon ? iconButton(pal, c.icon, t(c.title), choose) : textButton(pal, c.text ?? c.key, t(c.title), choose);
@@ -1038,7 +1053,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 
 	/** The choice in force, marked in the palette. */
 	#markPalette(s: Session): void {
-		const p = this.#paletteFor ? this.#choice(s, this.#paletteFor) : null;
+		const p = this.#paletteFor ? choiceOf(s, this.#paletteFor) : null;
 		if (!p) return;
 		for (const b of this.#palette?.querySelectorAll<HTMLButtonElement>('.kifu-btn') ?? []) b.classList.toggle('is-active', b.dataset.choice === p.current);
 	}
@@ -1058,7 +1073,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		const area = isArea(s.tool) ? s.tool : s.areaKind;
 		setIcon(btn('area').firstChild as SVGSVGElement, CHOICES.area.find((c) => c.key === area)?.icon ?? 'highlight');
 		// a palette stays open while its tool is in hand, the choice in force marked
-		const open = this.#paletteFor ? this.#choice(s, this.#paletteFor) : null;
+		const open = this.#paletteFor ? choiceOf(s, this.#paletteFor) : null;
 		if (open && !open.inHand) this.#closePalette();
 		else if (open) this.#markPalette(s);
 		setIcon(btn('play').firstChild as SVGSVGElement, m.toPlay === 1 ? 'playB' : 'playW');
@@ -1149,7 +1164,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 					break;
 				default:
 					// unlocked: the tools' keys and a few of the strip's buttons
-					handled = s.edit && this.#hotkey(s, ev);
+					handled = s.edit && toolKey(s, ev, this.#plugin.settings.keys);
 			}
 		}
 		if (handled) {
@@ -1174,7 +1189,10 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		if (!s || !s.ready || ev.button !== 0 || this.#cropping() || this.#away(s)) return;
 		if (Date.now() < this.#noClickUntil) return;
 		const p = this.#board.pointAt(ev.clientX, ev.clientY);
-		if (p) s.click(...this.#toGame(s, p), ev.shiftKey);
+		if (!p) return;
+		// (new to Kifu and clicking a locked board that has a lock: what the lock is for, rather than a move)
+		if (!s.edit && !this.readOnlyPane() && this.#plugin.unlockHint(s)) return;
+		s.click(...this.#toGame(s, p), ev.shiftKey);
 	}
 
 	/** The point of the game under a point of the picture (they differ on a randomized board). */

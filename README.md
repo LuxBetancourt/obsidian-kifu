@@ -37,6 +37,7 @@ That is an empty 19 × 19 board.
 - **Locked** (the normal state), clicking plays stones — captures, ko and all — but nothing you do is saved. Once you have played, ‹ › buttons appear under the lock: ‹ takes back your last move, › plays it again. They only step through what you played, never into the moves saved in the block, so they do not give a problem's answer away. The ↺ button, or `Esc`, puts everything back.
 - A locked board that is not a problem — a game record, a sequence — has a **▶ play** button under the lock: it plays the main line through, a move each second, from the beginning (or from where you are, if there is more to come). Press it again to pause. Playing a move yourself, stepping, or ↺ stops it.
 - **Click the lock** to edit. Tools appear under the board, and what you do now is written into the block as SGF: once you pause for three seconds, when you lock the board again, or when the board leaves the screen (the note is closed, you scroll away). Waiting keeps quick input from being lost, because writing makes Obsidian draw the block afresh. Click the lock again when you are done.
+- New to Kifu? Until you have used a lock, the first click on a locked board plays nothing: a window says that what is played on a locked board is not saved, shows where the lock is, and can unlock the board for you. It comes once, and only after a fresh install, not after an update.
 
 What a locked board shows:
 
@@ -57,7 +58,7 @@ While a board is unlocked the whole board is shown, with the part that will be h
 | ⏩ Pass | Records a pass for the side to play, as a move of its own (`B[]` or `W[]`). |
 | ● ○ Stones | Puts a stone down without it being a move (for setting up a position). Click a stone of the same colour to take it off. |
 | △ Shapes | A triangle, square, circle or cross, chosen in the palette. Marks belong to the move you are on, so every move can carry its own. |
-| A | Labels. The palette switches between `a`, `A` and `1`, and its little box holds the next label: type `a`, `A`, `1`, `51`… (Enter when done) and each click counts on from there. Undo takes a label back and counts back with it. |
+| A | Labels. The palette switches between `a`, `A` and `1`, and its little box holds the next label: type `a`, `A`, `1`, `51`… (Enter when done) and each click counts on from there. Undo takes a label back and counts back with it; so does a click on the label you put down last, which takes it off. |
 | ↗ Line segments and arrows | Drag from one point to another to draw an arrow, or a line segment (chosen in the palette). Drawing the same one again takes it away. An arrow has a filled head, an open head (←) or a double line (⇐): the **Arrows** setting, or `arrows: open` for one board. |
 | ▨ Highlight, dim and territory | Click a point, or drag across a rectangle, to highlight it: light grey, or diagonal stripes (with or without a border along the region's edge, still or slowly sliding), or a small square (the **Highlighted points** setting, or `highlight: stripes` for one board). Sliding stripes stand still when the system asks for less motion. Choose dim in the palette to dim points instead, fading the stones and lines there; dimming carries on to the moves after it until you change it. A drag that starts on a point already highlighted (or dimmed) takes the rectangle off. The palette also marks territory: see *Territory* below. |
 | Eraser | Removes what is drawn on a point (a shape, a label, a highlight, territory, the arrows and lines that start or end there); a second click removes the stone under it. |
@@ -332,7 +333,7 @@ With the keyboard on a board (click it) or on the panel:
 | `Ctrl/Cmd+Z` | unlocked: undo · locked: take back your last step |
 | `Ctrl/Cmd+Shift+Z`, `Ctrl+Y` | unlocked: redo · locked: make that step again |
 
-On a board alone:
+And for editing, on the board or the panel alike:
 
 | Key | |
 | --- | --- |
@@ -341,6 +342,7 @@ On a board alone:
 | `B` `W` | black stone, white stone |
 | `T` `S` `C` `X` | triangle, square, circle, cross |
 | `A` | labels; again: the next series (`a`, `A`, `1`) |
+| `Shift+A` | labels in capital letters |
 | `L` | arrows; again: line segments (and back) |
 | `H` | highlight; again: dim, black's territory, white's territory, territory worked out (and round) |
 | `E` | eraser |
@@ -352,7 +354,7 @@ On a board alone:
 
 A tool's key does what a click on its button does, without the palette: pressed again while the tool is in hand, it goes on to the next choice. The buttons' tooltips show their keys.
 
-The keys in this second table can be changed under **Settings → Kifu → Editing → Keys**: click the key shown beside an action and press the one you want (Esc leaves it as it was). A key another action had goes to that action in exchange, so no two share one; the button at the top of the page puts the usual keys back. Letters can take Shift (`Shift+P`), but not Ctrl, Cmd or Alt, which stay Obsidian's. On a keyboard whose letters are not Latin, a letter key counts as the Latin letter in its place. `Enter`, and the keys of the first table, stay as they are.
+The keys in this second table can be changed under **Settings → Kifu → Editing → Keys**: click the key shown beside an action and press the one you want (Esc leaves it as it was). A key another action had goes to that action in exchange, so no two share one; the button at the top of the page puts the usual keys back. A key you chose stays yours when an update brings an action that would have it (as `Shift+A` came for capital letters): the new action shows a dash until you give it a key. Letters can take Shift (`Shift+P`), but not Ctrl, Cmd or Alt, which stay Obsidian's. On a keyboard whose letters are not Latin, a letter key counts as the Latin letter in its place. `Enter`, and the keys of the first table, stay as they are.
 
 In the panel's comment box, and in the box for the next label, every key belongs to the text you are typing, undo included.
 

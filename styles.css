@@ -1209,6 +1209,34 @@ body .kifu button.kifu-btn.has-palette {
 	font-size: var(--font-ui-smaller, 12px);
 }
 
+/* ------------------------------------- what the lock is for (new to Kifu, a first click) */
+
+/* each line beside an icon (a "!", and the lock as the board shows it), so that their words line up */
+.kifu-hint-line {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.kifu-hint-line .kifu-ic {
+	margin-top: 0.15em;
+}
+
+/* and where it is: a board's corner, framed like the pictures of what is new (src/ui/lockshot.ts) */
+.kifu-hint-shot {
+	display: flex;
+	justify-content: center;
+	margin: 1em 0;
+}
+
+.kifu-hint-shot img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+}
+
 /* ------------------------------------------------- an SGF file in a tab of its own */
 
 .kifu-sgf-view {
