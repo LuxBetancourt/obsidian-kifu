@@ -51,6 +51,7 @@ export function sanitize(data: unknown): KifuSettings {
 		out.keys = keys;
 	}
 	pick('hideAnswers', bool);
+	pick('autoProblem', bool);
 	pick('goproblemsKey', (v) => typeof v === 'string');
 	pick('whatsNew', bool);
 	pick('seenVersion', (v) => typeof v === 'string');
@@ -173,6 +174,11 @@ export class KifuSettingTab extends PluginSettingTab {
 						name: t('Keep answers out of the move tree'),
 						desc: t('While a problem is locked, the panel shows only the moves played so far. Its eye button shows the saved lines.'),
 						control: { type: 'toggle', key: 'hideAnswers' },
+					},
+					{
+						name: t('Recognize problems'),
+						desc: t('A board with stones of both colors set up and moves saved from that position is treated as a problem. Turned off, a board in a note is a problem only when its block says "problem: yes", which the graduation cap under the lock writes.'),
+						control: { type: 'toggle', key: 'autoProblem' },
 					},
 				],
 			},

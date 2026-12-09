@@ -348,7 +348,7 @@ test('figure at rest, live position once you move', () => {
 	const s = make(ko);
 	let m = s.model();
 	assert.equal(stone(s, 'cb'), 1); // captured stone still shown in the figure
-	assert.deepEqual(m.notes, [{ label: '4', color: 2, at: 'B4', atColor: 0 }]);
+	assert.deepEqual(m.notes, [{ label: '4', color: 2, at: 'B4', atColor: 0, how: 'captures' }]);
 	s.prev();
 	m = s.model();
 	assert.equal(m.notes.length, 0);
@@ -1745,6 +1745,32 @@ test('a problem keeps its saved lines out of sight until asked, or until it is b
 	assert.equal(make('(;SZ[9];B[ee];W[cc])').concealed, false);
 	assert.equal(make('problem: no\n' + PROBLEM).concealed, false);
 	assert.equal(make(PROBLEM, { hideAnswers: false }).concealed, false);
+});
+
+test('with "Recognize problems" off, a board in a note is a problem only when its block says so', () => {
+	// (as it comes: a position set up in both colours with moves saved from it is a problem)
+	assert.equal(make(PROBLEM).problem, true);
+	const off = make(PROBLEM, { autoProblem: false });
+	assert.equal(off.problem, false);
+	assert.equal(off.concealed, false);
+	assert.equal(make('problem: yes\n' + PROBLEM, { autoProblem: false }).problem, true);
+	assert.equal(make('problem: no\n' + PROBLEM, { autoProblem: false }).problem, false);
+	// the switch writes the line the board now needs, and takes it away again
+	assert.equal(off.problemValue(true), 'yes');
+	assert.equal(off.problemValue(false), null);
+	assert.equal(make(PROBLEM).problemValue(true), null);
+	assert.equal(make(PROBLEM).problemValue(false), 'no');
+	off.setEdit(true);
+	off.setProblem(true);
+	assert.equal(off.problem, true);
+	assert.match(off.blockBody(), /^problem: yes\n/);
+	off.setProblem(false);
+	assert.equal(off.problem, false);
+	assert.doesNotMatch(off.blockBody(), /problem:/);
+	// a board with no block to hold the line (an SGF file by itself, a link) is still recognized
+	const file = make(PROBLEM, { autoProblem: false });
+	file.blockless = true;
+	assert.equal(file.problem, true);
 });
 
 test('blocks the plugin will not edit, or not show: no game where one is asked for, a game cut short', () => {

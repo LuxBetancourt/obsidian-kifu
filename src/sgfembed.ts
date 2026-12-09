@@ -72,7 +72,7 @@ class SgfEmbed extends Component {
 		el.empty();
 		el.addClass('kifu-linked');
 		const body = `sgf: ${this.#file.path}` + (this.#move ? `\nmove: ${this.#move}` : '');
-		const s = mountDetached(this, el, plugin, this.#notePath, body, this.#file.path, t('this board is an embedded SGF file. To edit it, open the file itself, or show it with a kifu block: sgf: [[{file}]].', { file: this.#file.basename }));
+		const s = mountDetached(this, el, plugin, this.#notePath, body, this.#file.path, t('this board is an embedded SGF file. To edit it, open the file itself, or show it with a kifu block: sgf: [[{file}]].', { file: this.#file.basename }), true);
 		await loadGame(plugin.app, s);
 		s.emit();
 		// the file changes (another program, or a block that edits it): so does the board

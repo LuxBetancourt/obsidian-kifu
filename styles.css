@@ -156,6 +156,8 @@ body .kifu-row-tools button.kifu-btn[hidden] {
 }
 
 .kifu-svg {
+	/* (the drawing has a name for screen readers; Obsidian is not to show it as a tooltip) */
+	--no-tooltip: true;
 	display: block;
 	max-width: 100%;
 	height: auto;

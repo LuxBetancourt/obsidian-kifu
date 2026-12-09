@@ -113,6 +113,20 @@ export class Board {
 		return removed;
 	}
 
+	/** Would colour `c`, playing at `i`, take stones off the board? (Not where it may not play: on a stone, or straight back into a ko.) */
+	takes(i: number, c: number): boolean {
+		const g = this.g;
+		if (g[i] || (i === this.ko && c === this.koFor)) return false;
+		g[i] = c;
+		let any = false;
+		for (let d = 0; d < 4 && !any; d++) {
+			const n = this.neighbor(i, d);
+			if (n >= 0 && g[n] === 3 - c && this.deadSize(n)) any = true;
+		}
+		g[i] = 0;
+		return any;
+	}
+
 	/** May colour `c` play at `i`? (Empty point, not suicide, not an immediate ko recapture.) */
 	legal(i: number, c: number): boolean {
 		if (i < 0 || i >= this.g.length || this.g[i] || (i === this.ko && c === this.koFor)) return false;
@@ -231,6 +245,30 @@ export interface FigureNote {
 	at: string;
 	/** Colour of the numbered stone it was played on (0 when `at` is a coordinate). */
 	atColor: number;
+	/**
+	 * What is said of the move. 'at': where it was played. Where that would be a coordinate
+	 * (the stone drawn there has no number), what it did says more, as in a book: 'captures',
+	 * or 'connects' for a ko filled in (see `said`).
+	 */
+	how: 'at' | 'captures' | 'connects';
+}
+
+/**
+ * What a figure says of a move that lands where a stone without a number is drawn; `live`
+ * is the game as it really stands before the move. "Captures": it takes stones, and its side
+ * could take none anywhere else, so the reader finds the point by that. "Connects": it fills
+ * the inside of a ko (played there, the other side would take one stone and leave a ko).
+ * Anything else is named by its point.
+ */
+function said(live: Board, i: number, c: number): FigureNote['how'] {
+	if (live.g[i]) return 'at';
+	if (live.takes(i, c)) {
+		for (let p = 0; p < live.g.length; p++) if (p !== i && live.takes(p, c)) return 'at';
+		return 'captures';
+	}
+	const then = live.clone();
+	then.ko = -1;
+	return then.play(i, 3 - c) === 1 && then.g[i] === 3 - c && then.ko >= 0 ? 'connects' : 'at';
 }
 
 export interface Figure {
@@ -243,6 +281,7 @@ export interface Figure {
  * A book-style figure: the position before move `from`, with every later move on the
  * path drawn as a numbered stone. Captured stones stay where they were, and a move
  * that lands on an occupied point is reported as a note ("7 at 3") instead.
+ * (A stone that has no number is not named so: "7 captures", "7 connects", or its point.)
  */
 export function buildFigure(
 	path: SgfNode[],
@@ -258,30 +297,38 @@ export function buildFigure(
 	const notes: FigureNote[] = [];
 	let moveNo = 0;
 	let composite = false;
+	// (the game as it really stands, kept beside the figure from where stones stop leaving it)
+	let live: Board | null = null;
 	for (const node of path) {
 		const m = getMove(node, w, h);
 		if (m) {
 			moveNo = nextMoveNo(node, moveNo);
 			if (moveNo >= from) composite = true;
+			// (a pass lifts a ko's ban, in the game as it stands)
+			if (m.pass) (live ?? board).ko = -1;
 			if (!m.pass) {
 				const i = m.y * w + m.x;
 				if (!composite) {
 					board.play(i, m.color);
 				} else {
+					live ??= board.clone();
 					const label = String(moveNo - from + start);
 					if (grid[i]) {
 						const on = labels.get(i);
-						notes.push({ label, color: m.color, at: on ?? name(i), atColor: on ? grid[i] : 0 });
+						const how = on === undefined ? said(live, i, m.color) : 'at';
+						notes.push({ label, color: m.color, at: on ?? name(i), atColor: on ? grid[i] : 0, how });
 					} else {
 						grid[i] = m.color;
 						labels.set(i, label);
 					}
+					live.play(i, m.color);
 				}
 			}
 		}
 		if (node.props.AB || node.props.AW || node.props.AE) {
 			const before = grid.slice();
 			applySetup(node, board, null);
+			if (live) applySetup(node, live, null);
 			for (let i = 0; i < grid.length; i++) if (grid[i] !== before[i]) labels.delete(i);
 		}
 	}

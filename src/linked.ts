@@ -71,7 +71,8 @@ export function linkTarget(href: string): LinkTarget | null {
 /**
  * A board that belongs to no block of the note (drawn from a link, or shown in a base):
  * played like any other, never edited (`why` says so to whoever tries). It lives as long
- * as `owner` does. `from` names where it came from.
+ * as `owner` does. `from` names where it came from; `blockless`: its text is no block of a note
+ * (see Session.blockless).
  */
 export function mountDetached(
 	owner: Component,
@@ -81,10 +82,12 @@ export function mountDetached(
 	body: string,
 	from: string,
 	why: string,
+	blockless: boolean,
 	ctx: MarkdownPostProcessorContext | null = null,
 ): Session {
 	const s = new Session(plugin, notePath, body);
 	s.link = from;
+	s.blockless = blockless;
 	s.fixed = why;
 	plugin.detachedShown(s, true);
 	owner.register(() => plugin.detachedShown(s, false));
@@ -166,7 +169,7 @@ export class LinkedBoard extends MarkdownRenderChild {
 			if (this.#gone) return;
 			note.remove();
 			const why = t('this board is drawn from {url}. To edit it, import it instead (right-click, then Kifu).', { url: target.url });
-			mountDetached(this, this.containerEl, this.#plugin, this.#notePath, body, target.url, why, this.#ctx);
+			mountDetached(this, this.containerEl, this.#plugin, this.#notePath, body, target.url, why, true, this.#ctx);
 		} catch (e) {
 			if (this.#gone) return;
 			note.setText('Kifu: ' + (e instanceof ImportError ? e.message : t('could not draw {url}.', { url: target.url })));

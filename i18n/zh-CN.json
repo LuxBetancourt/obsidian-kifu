@@ -398,5 +398,9 @@
 	"Go on from the end of a game": "从终局接着下",
 	"\"Duplicate board beside as starting position\" puts a copy of a board next to it. The copy has the stones of the final position as setup and none of the moves, so it is a place to play on from, or to try a variation. The command is in the command palette and in the Kifu menu when you right-click a board. \"Duplicate board as starting position\" puts the copy under the board instead.": "“将棋盘复制到旁边作为起始局面”会在棋盘旁边放一个副本。副本里是最终局面的棋子，作为摆好的子，没有着手，可以从那里接着下，或者试一个变化。这个命令在命令面板里，右键点击棋盘时也在 Kifu 菜单里。“将棋盘复制为起始局面”则把副本放在棋盘下方。",
 	"Flip and rotate a board": "翻转和旋转棋盘",
-	"Four commands turn the board you clicked last: \"Flip board horizontally\", \"Flip board vertically\", \"Rotate board clockwise\" and \"Rotate board counterclockwise\". They rewrite the game itself, with its variations and marks, and a \"view:\" line such as top-right is changed to match. One undo takes a turn back.": "有四个命令可以转动你最后点击的棋盘：“水平翻转棋盘”“垂直翻转棋盘”“顺时针旋转棋盘”和“逆时针旋转棋盘”。它们改写的是棋谱本身，包括变化和标记，top-right 这样的 \"view:\" 行也会随之改变。撤销一次即可转回去。"
+	"Four commands turn the board you clicked last: \"Flip board horizontally\", \"Flip board vertically\", \"Rotate board clockwise\" and \"Rotate board counterclockwise\". They rewrite the game itself, with its variations and marks, and a \"view:\" line such as top-right is changed to match. One undo takes a turn back.": "有四个命令可以转动你最后点击的棋盘：“水平翻转棋盘”“垂直翻转棋盘”“顺时针旋转棋盘”和“逆时针旋转棋盘”。它们改写的是棋谱本身，包括变化和标记，top-right 这样的 \"view:\" 行也会随之改变。撤销一次即可转回去。",
+	"captures": "提",
+	"connects": "粘",
+	"Recognize problems": "自动识别题目",
+	"A board with stones of both colors set up and moves saved from that position is treated as a problem. Turned off, a board in a note is a problem only when its block says \"problem: yes\", which the graduation cap under the lock writes.": "摆有黑白双方棋子、并保存了从该局面开始的着手的棋盘会被视为题目。关闭后，笔记中的棋盘只有在其代码块写有 \"problem: yes\" 时才是题目（锁下方的学士帽按钮会写入这一行）。"
 }

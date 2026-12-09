@@ -304,6 +304,12 @@ export class Session {
 	 */
 	lastPane: unknown = null;
 	/**
+	 * Which board of its block the board that shows this is, where the block holds several side
+	 * by side (null: a board alone, or not shown yet). Boards of a row may read the same; a row
+	 * drawn again tells by this whose session it is that has just written (see #sessionFor in main.ts).
+	 */
+	rowPart: number | null = null;
+	/**
 	 * Where our block stands among the note's blocks (null: not known), and the note's
 	 * whole text that this is true of. Both come from a board on screen or from our own
 	 * writing, and are then carried along as the note is seen to change, one change at
@@ -349,6 +355,12 @@ export class Session {
 	 * no block for option lines (what they would say stays on the board until it is closed).
 	 */
 	fileView = false;
+	/**
+	 * Drawn from a file or a link, with no block of its own (an SGF file in its tab or
+	 * embedded, a link to a game): nothing can hold a "problem:" line for it, so it is always
+	 * the board that tells whether it is a problem (see `reads`).
+	 */
+	blockless = false;
 	/** A save is running / another one is wanted after it. */
 	saving = false;
 	saveAgain = false;
@@ -690,7 +702,17 @@ export class Session {
 	get problem(): boolean {
 		const asked = parseBool(this.opts.problem);
 		if (asked !== null) return asked;
-		return this.figure ? false : this.info().problem;
+		return this.reads;
+	}
+
+	/**
+	 * Does the board take itself for a problem, with no "problem:" line? It reads as one (see
+	 * `info`) and is no numbered figure; and the settings have not turned that off for boards
+	 * in notes, which can say "problem: yes" instead.
+	 */
+	private get reads(): boolean {
+		if (this.figure || !(this.blockless || this.host.settings.autoProblem)) return false;
+		return this.info().problem;
 	}
 
 	private continues(n: SgfNode): boolean {
@@ -2007,8 +2029,7 @@ export class Session {
 	 * when the board would decide the same by itself.
 	 */
 	problemValue(on: boolean): string | null {
-		const auto = this.figure ? false : this.info().problem;
-		return on === auto ? null : on ? 'yes' : 'no';
+		return on === this.reads ? null : on ? 'yes' : 'no';
 	}
 
 	/** Judge the moves played on this board, or stop judging them. */

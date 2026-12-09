@@ -841,6 +841,57 @@ await scenario('the problem switch: in the menu for the block under the cursor o
 
 /* A board's own look, apart from the settings: from the button under the lock while it is unlocked,
    or the right-click menu. A choice writes the option line; "As in the settings" takes it out. */
+await scenario('with "Recognize problems" off, a position set up with moves saved from it is no problem until its block says so; switched on again, it is one at once', { files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n\nend' }, live: ['N.md'], autosave: 150, data: { autoProblem: false } }, async (page) => {
+	const GAME = '(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])';
+	const menu = () => page.evaluate(() => {
+		const h = window.harness;
+		const m = new window.__obsidian.Menu();
+		h.app.workspace.trigger('editor-menu', m, h.views[0].editor, h.views[0]);
+		const item = m.items[0].submenu.items.find((i) => i.title === 'Problem board');
+		return item ? item.checked : null;
+	});
+	const problemBtn = page.locator('.kifu-ctl .kifu-btn[aria-label^="Problem"]');
+	const lit = () => problemBtn.evaluate((b) => b.classList.contains('is-active'));
+	const play = page.locator('.kifu-ctl .kifu-btn[aria-label^="Play through"]');
+	// locked: a board that is not a problem offers to play its main line through
+	await hover(page, 0);
+	await sleep(150);
+	assert.equal(await play.isVisible(), true);
+	// the menu, for the block the cursor is in: not a problem
+	await page.evaluate(() => window.harness.views[0].editor.setCursor({ line: 3, ch: 0 }));
+	await sleep(100);
+	assert.equal(await menu(), false);
+	// under the lock: the switch is off; pressed, it writes the line, and pressed again takes it away
+	await page.evaluate(() => window.harness.views[0].editor.setCursor({ line: 0, ch: 0 }));
+	await sleep(150);
+	await toggleLock(page);
+	await sleep(200);
+	assert.equal(await lit(), false);
+	await problemBtn.click();
+	await sleep(600);
+	assert.equal(await doc(page), 'intro\n\n```kifu\nproblem: yes\n' + GAME + '\n```\n\nend');
+	assert.equal(await lit(), true);
+	await problemBtn.click();
+	await sleep(600);
+	assert.equal(await doc(page), 'intro\n\n```kifu\n' + GAME + '\n```\n\nend');
+	assert.equal(await lit(), false);
+	// the setting switched on while the board is on the page: a problem at once, with nothing written
+	await page.evaluate(() => {
+		const t = window.harness.app._settingTabs[0];
+		document.getElementById('main').appendChild(t.containerEl);
+		t.display();
+	});
+	await sleep(300);
+	await page.evaluate(() => window.harness.app._settingTabs[0].setControlValue('autoProblem', true));
+	await sleep(300);
+	assert.equal(await lit(), true);
+	assert.equal(await doc(page), 'intro\n\n```kifu\n' + GAME + '\n```\n\nend');
+	// (and now it is "problem: no" that has to be said)
+	await problemBtn.click();
+	await sleep(600);
+	assert.equal(await doc(page), 'intro\n\n```kifu\nproblem: no\n' + GAME + '\n```\n\nend');
+});
+
 await scenario("a board's own look: from the button under the lock or the right-click menu, written as option lines", {
 	files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9];B[cc];W[dd])\n```\n\nend', 'g.sgf': '(;GM[1]SZ[9];B[ee])' }, live: ['N.md'], autosave: 150,
 }, async (page) => {
@@ -3011,6 +3062,64 @@ await scenario('two boards side by side that read the same: each edit goes into 
 	assert.deepEqual(await isEditing(page), [true, true]);
 	assert.deepEqual(await notices(page), []);
 });
+
+// (`rest`: how long the second board is left before it is used again. Long enough, the first
+// board's own write is no longer a late one while the second's still is: the one case in which
+// the first, taken for the second's, has no session of its own to go back to, and ends up locked.)
+for (const [how, lp, rest] of [['', {}, 700], [' [new board drawn after the editor update]', { syncRender: false }, 700], [' [board unloaded after the editor update, the write of the first board an old one]', { syncUnload: false }, 4400]]) {
+	await scenario('two boards side by side cropped alike, so that they read the same: each keeps its own tools, and they act on it' + how, {
+		files: { 'T.md': '# T\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n---\n(;SZ[9];B[cc];W[gg])\n```\n\nafter\n' }, live: ['T.md'], autosave: 150, lp,
+	}, async (page) => {
+		const GAME = '(;SZ[9];B[cc];W[gg])';
+		const note = (a, b) => '# T\n\n```kifu\nview: B4-F8\n' + a + '\n---\nview: B4-F8\n' + b + '\n```\n\nafter\n';
+		const inHand = (title) => rowTool(page, title).evaluate((b) => b.classList.contains('is-active'));
+		await sleep(200);
+		await toggleLock(page, 0);
+		await toggleLock(page, 1);
+		// the same part chosen on one, then on the other: from then on the two read the same,
+		// and the second was written a moment ago
+		await use(page, 0);
+		await rowTool(page, 'Choose the part').click();
+		await dragPoints(page, 0, ['bb', 'dd', 'ff']);
+		await sleep(700);
+		await use(page, 1);
+		await rowTool(page, 'Choose the part').click();
+		await dragPoints(page, 1, ['bb', 'dd', 'ff']);
+		await sleep(rest);
+		assert.equal(await doc(page), note(GAME, GAME));
+		assert.deepEqual(await isEditing(page), [true, true]);
+		// a stone on the second at once (it wrote the text the two share a moment ago): the first is left as it was
+		await rowTool(page, 'Black stone').click();
+		await clickPoint(page, 1, 'ff');
+		await sleep(700);
+		assert.equal(await doc(page), note(GAME, GAME.replace(')', 'AB[ff])')));
+		assert.deepEqual(await isEditing(page), [true, true]);
+		// the first board: still choosing its part (a plain click chooses nothing); then a black stone
+		await use(page, 0);
+		assert.equal(await inHand('Choose the part'), true);
+		await clickPoint(page, 0, 'dd');
+		await sleep(200);
+		await rowTool(page, 'Black stone').click();
+		assert.equal(await inHand('Black stone'), true);
+		await clickPoint(page, 0, 'ee');
+		await sleep(700);
+		assert.equal(await doc(page), note(GAME.replace(')', 'AB[ee])'), GAME.replace(')', 'AB[ff])')));
+		assert.deepEqual(await isEditing(page), [true, true]);
+		// the second board was left with the black stone in hand, and has it: a white stone on it
+		await use(page, 1);
+		assert.equal(await inHand('Black stone'), true);
+		await rowTool(page, 'White stone').click();
+		assert.equal(await inHand('White stone'), true);
+		await clickPoint(page, 1, 'dd');
+		await sleep(700);
+		assert.equal(await doc(page), note(GAME.replace(')', 'AB[ee])'), GAME.replace(')', 'AB[ff]AW[dd])')));
+		// and the first has its black stone in hand yet
+		await use(page, 0);
+		assert.equal(await inHand('Black stone'), true);
+		assert.deepEqual(await isEditing(page), [true, true]);
+		assert.deepEqual(await notices(page), []);
+	});
+}
 
 await scenario('a line of --- in a comment is part of the comment, not a break between boards', {
 	files: { 'C.md': '# C\n\n```kifu\n(;SZ[9];B[cc]C[first\n---\nsecond])\n---\n(;SZ[9];B[ee])\n```\n\nafter\n' }, live: ['C.md'], autosave: 150,

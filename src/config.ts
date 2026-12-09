@@ -41,6 +41,8 @@ export interface KifuSettings {
 	keys: Record<string, string>;
 	/** While a problem is locked, the panel shows only the moves played, not the saved answers. */
 	hideAnswers: boolean;
+	/** A board whose block does not say takes itself for a problem when it reads as one (see Session.problem). */
+	autoProblem: boolean;
 	/** The name of the secret (in Obsidian's secret storage) holding a goproblems.com API token; '' for none. */
 	goproblemsKey: string;
 	/** After an update, show what is new in it. */
@@ -74,6 +76,7 @@ export const DEFAULT_SETTINGS: KifuSettings = {
 	playedMoves: 'ask',
 	keys: {},
 	hideAnswers: true,
+	autoProblem: true,
 	goproblemsKey: '',
 	whatsNew: true,
 	seenVersion: '',

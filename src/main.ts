@@ -1257,7 +1257,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		// (Beside other boards, only the session that has just written this text is taken up here.
 		// One that waits for its board is found once the board is on the page and knows its pane,
 		// see #heir: where the note is open in two panes, the same row is drawn again in both.)
-		const known = added && fresh.part !== undefined ? null : this.#sessionFor(path, text, !row);
+		const known = added && fresh.part !== undefined ? null : this.#sessionFor(path, text, !row, row?.part ?? null);
 		const s = known ?? this.#newSession(path, text);
 		view.attach(s);
 		if (!known && added) {
@@ -1330,13 +1330,17 @@ export default class KifuPlugin extends Plugin implements Host {
 	 * of this text when it left the page. The text alone settles nothing, though; see
 	 * #confirm. (`waiting` false: only the first kind.)
 	 */
-	#sessionFor(path: string, text: string, waiting = true): Session | null {
+	#sessionFor(path: string, text: string, waiting = true, part: number | null = null): Session | null {
 		const now = Date.now();
 		const loose = squash(text);
 		let hit: Session | null = null;
 		let newest = 0;
 		for (const s of this.#sessions) {
 			if (s.notePath !== path || s.gone || !s.place) continue;
+			// Boards of one row may read the same (the same position twice, cropped alike): the one
+			// that wrote is the one at the session's place in the row. (A session that was told no
+			// place in a row, or an old one, is looked at again once the board is on the page.)
+			if (part !== null && s.rowPart !== null && s.rowPart !== part) continue;
 			const at = this.#wroteLately(s, loose, now);
 			if (at > newest) {
 				newest = at;

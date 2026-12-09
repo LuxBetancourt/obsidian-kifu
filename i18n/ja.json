@@ -398,5 +398,9 @@
 	"Go on from the end of a game": "終局図から先を打つ",
 	"\"Duplicate board beside as starting position\" puts a copy of a board next to it. The copy has the stones of the final position as setup and none of the moves, so it is a place to play on from, or to try a variation. The command is in the command palette and in the Kifu menu when you right-click a board. \"Duplicate board as starting position\" puts the copy under the board instead.": "「碁盤を開始局面として横に複製」は、碁盤の写しをその横に置きます。写しには最終局面の石が置き石として入り、手順は入りません。そこから打ち進めたり、変化を試したりできます。このコマンドはコマンドパレットにあり、碁盤を右クリックしたときの Kifu メニューにもあります。「碁盤を開始局面として複製」は、写しを碁盤の下に置きます。",
 	"Flip and rotate a board": "碁盤を反転・回転する",
-	"Four commands turn the board you clicked last: \"Flip board horizontally\", \"Flip board vertically\", \"Rotate board clockwise\" and \"Rotate board counterclockwise\". They rewrite the game itself, with its variations and marks, and a \"view:\" line such as top-right is changed to match. One undo takes a turn back.": "最後にクリックした碁盤の向きを変えるコマンドが四つあります: 「碁盤を左右反転」「碁盤を上下反転」「碁盤を時計回りに回転」「碁盤を反時計回りに回転」。棋譜そのものが、変化や記号も含めて書き換えられ、top-right のような \"view:\" の行もそれに合わせて変わります。元に戻すを一度行えば、向きは戻ります。"
+	"Four commands turn the board you clicked last: \"Flip board horizontally\", \"Flip board vertically\", \"Rotate board clockwise\" and \"Rotate board counterclockwise\". They rewrite the game itself, with its variations and marks, and a \"view:\" line such as top-right is changed to match. One undo takes a turn back.": "最後にクリックした碁盤の向きを変えるコマンドが四つあります: 「碁盤を左右反転」「碁盤を上下反転」「碁盤を時計回りに回転」「碁盤を反時計回りに回転」。棋譜そのものが、変化や記号も含めて書き換えられ、top-right のような \"view:\" の行もそれに合わせて変わります。元に戻すを一度行えば、向きは戻ります。",
+	"captures": "取る",
+	"connects": "ツグ",
+	"Recognize problems": "問題を自動で判別",
+	"A board with stones of both colors set up and moves saved from that position is treated as a problem. Turned off, a board in a note is a problem only when its block says \"problem: yes\", which the graduation cap under the lock writes.": "両方の色の石が置かれ、その局面からの手が保存されている碁盤は、問題として扱われます。オフにすると、ノート内の碁盤はブロックに \"problem: yes\" と書かれている場合だけ問題になります（ロックの下の学帽のボタンがその行を書き込みます）。"
 }

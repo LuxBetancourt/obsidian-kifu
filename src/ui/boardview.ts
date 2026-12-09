@@ -491,8 +491,15 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 
 	attach(s: Session): void {
 		if (this.session === s) return;
+		// (tools made for another session act on that one: these are made again for this one)
+		if (this.#tools) {
+			this.#closePalette();
+			this.#palette = null;
+			this.#dropTools();
+		}
 		this.#detach();
 		this.session = s;
+		s.rowPart = this.#inRow ? this.part : null;
 		s.views.add(this);
 		s.on(this.#onChange);
 		this.#render();
@@ -967,6 +974,11 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		for (const n of m.notes) {
 			const s = el(cap, 'span', 'kifu-note');
 			stone(s, n.color, n.label);
+			// (on a stone that has no number, what the move did says more than a coordinate)
+			if (n.how !== 'at') {
+				s.appendChild(doc.createTextNode(n.how === 'captures' ? t('captures') : t('connects')));
+				continue;
+			}
 			s.appendChild(doc.createTextNode(t('at') + ' '));
 			if (n.atColor) stone(s, n.atColor, n.at);
 			else s.appendChild(doc.createTextNode(n.at));

@@ -20,26 +20,27 @@ export const BASES_VIEW = 'kifu-boards';
  * The board a card shows: the first one in the note, whichever comes first, a block (one
  * on an SGF file brings the file's game along) or an embedded link to a game or problem
  * (fetched, as in the note); or an SGF file itself. Null: there is none. A link that can
- * not be fetched throws an ImportError saying why.
+ * not be fetched throws an ImportError saying why. `block`: the text is a block of the note
+ * (not a file's or a link's, which no option line can be written for).
  */
-export async function firstBoard(plugin: KifuPlugin, file: TFile): Promise<string | null> {
+export async function firstBoard(plugin: KifuPlugin, file: TFile): Promise<{ body: string; block: boolean } | null> {
 	const app = plugin.app;
 	const ext = file.extension.toLowerCase();
 	if (ext === 'sgf') {
 		const text = await app.vault.cachedRead(file);
-		return findGames(text).length ? text : null;
+		return findGames(text).length ? { body: text, block: false } : null;
 	}
 	if (ext !== 'md') return null;
 	const text = await app.vault.cachedRead(file);
 	const block = read(text).blocks[0];
 	const embed = firstEmbed(text);
-	if (embed && (!block || embed.line < block.open)) return plugin.fetchLinked(embed.target);
+	if (embed && (!block || embed.line < block.open)) return { body: await plugin.fetchLinked(embed.target), block: false };
 	if (!block) return null;
 	const parsed = parseBlock(block.body);
-	if (!parsed.opts.sgf) return block.body;
+	if (!parsed.opts.sgf) return { body: block.body, block: true };
 	const sgf = resolveSgf(app, parsed.opts.sgf, file.path);
 	if (!sgf) return null;
-	return composeBlock(setOption(parsed.header, 'sgf', null), await app.vault.cachedRead(sgf), null, null);
+	return { body: composeBlock(setOption(parsed.header, 'sgf', null), await app.vault.cachedRead(sgf), null, null), block: true };
 }
 
 export class KifuBasesView extends BasesView {
@@ -196,9 +197,9 @@ export class KifuBasesView extends BasesView {
 
 	async #draw(owner: BoardHolder, el: HTMLElement, file: TFile, scale: number): Promise<void> {
 		await this.#plugin.settingsLoaded();
-		let body: string | null = null;
+		let first: { body: string; block: boolean } | null = null;
 		try {
-			body = await firstBoard(this.#plugin, file);
+			first = await firstBoard(this.#plugin, file);
 		} catch (e) {
 			if (!owner.alive) return;
 			// (a board from a link that could not be fetched: why, in its place)
@@ -207,14 +208,14 @@ export class KifuBasesView extends BasesView {
 			return;
 		}
 		if (!owner.alive) return;
-		if (body === null) {
+		if (first === null) {
 			el.createDiv({ cls: 'kifu-bases-none', text: t('No board in this note.') });
 			return;
 		}
 		// as large as the card (the view's board size sets how wide cards are), whatever the block says
-		const parsed = parseBlock(body);
+		const parsed = parseBlock(first.body);
 		const sized = composeBlock(setOption(parsed.header, 'scale', 'fit'), parsed.rest, null, null);
-		mountDetached(owner, el, this.#plugin, file.path, sized, `base:${file.path}`, t('this board is shown in a base. Open the note to edit it.'));
+		mountDetached(owner, el, this.#plugin, file.path, sized, `base:${file.path}`, t('this board is shown in a base. Open the note to edit it.'), !first.block);
 	}
 }
 

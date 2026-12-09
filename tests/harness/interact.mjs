@@ -1250,6 +1250,9 @@ await scenario('figures: numbers option, move option, scale and captions', {
 		'```kifu', 'numbers: 3-6 from 1', 'caption: Dia. 2', '(;GM[1]SZ[19];B[pd];W[nc];B[qf];W[pb];B[qc];W[kc])', '```', '',
 		'```kifu', 'move: 2', 'scale: 150%', 'coords: on', 'align: left', 'style: theme', '(;GM[1]SZ[19];B[pd];W[nc];B[qf];W[pb];B[qc];W[kc])', '```', '',
 		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[ed];W[bb])', '```', '',
+		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[ed];W[bb];B[ea];W[ae];B[cb];W[be];B[eb];W[bb])', '```', '',
+		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[bb])', '```', '',
+		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc][ea]AW[ca][bb][db][cc][eb];B[cb];W[ee];B[ed];W[bb])', '```', '',
 	].join('\n') },
 	panes: [{ path: 'G.md', mode: 'source' }],
 }, async (page) => {
@@ -1268,8 +1271,15 @@ await scenario('figures: numbers option, move option, scale and captions', {
 	await clickPoint(page, 1, 'qf');
 	await sleep(500);
 	assert.equal(await labels(page, 1), '1,2');
-	// the ko figure keeps the captured stone and explains the retake
-	assert.equal(await cap(page, 2), '4at B4');
+	// the ko figure keeps the captured stone and explains the retake: on a stone that has no
+	// number, by what the move did (a coordinate would name a point the board may not show)
+	assert.equal(await cap(page, 2), '4captures');
+	// the ko fought on: White takes back twice, Black once (on his own 1)
+	assert.equal(await cap(page, 3), '4captures7at 110captures');
+	// Black fills the ko he took
+	assert.equal(await cap(page, 4), '3connects');
+	// where White could take another stone instead, "captures" would not say which: the point is named
+	assert.equal(await cap(page, 5), '4at B4');
 	assert.deepEqual(await stones(page, 2), { black: 5, white: 5 });
 	await page.screenshot({ path: `${out}/figures.png` });
 });
@@ -1443,7 +1453,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 26); // the language, the preview, 19 settings and the Keys page under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 27); // the language, the preview, 20 settings and the Keys page under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');
@@ -2146,6 +2156,29 @@ await scenario('an SGF file opened by itself: a board in a tab of its own, edite
 	await sleep(300);
 	assert.deepEqual(await stones(page), { black: 3, white: 1 });
 	assert.deepEqual(await notices(page), []);
+});
+
+await scenario('with "Recognize problems" off, a board drawn straight from an SGF file is recognized all the same (it has no block to say so); a block is not', {
+	files: {
+		'p.sgf': '(;GM[1]SZ[9]AB[cc]AW[dd];B[dc];W[cd])',
+		'E.md': '# E\n\n![[p.sgf]]\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n\n```kifu\nproblem: yes\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n',
+	},
+	panes: [], data: { autoProblem: false },
+}, async (page) => {
+	// the file's own tab: a problem rests at its start, its answers out of sight
+	await page.evaluate(() => window.harness.app.workspace._openFile('p.sgf'));
+	await sleep(300);
+	assert.deepEqual(await stones(page, 0), { black: 1, white: 1 });
+	// in a note: the file embedded is one too; a block is a game (at its end) unless it says it is a problem
+	await page.evaluate(() => {
+		const h = window.harness;
+		h.views.push(h.app.workspace._open('E.md', 'preview'));
+	});
+	await sleep(400);
+	assert.equal(await boardCount(page), 4);
+	assert.deepEqual(await stones(page, 1), { black: 1, white: 1 });
+	assert.deepEqual(await stones(page, 2), { black: 2, white: 2 });
+	assert.deepEqual(await stones(page, 3), { black: 1, white: 1 });
 });
 
 await scenario('the move tree panel follows the SGF file of the tab with the focus, with no click on its board', {

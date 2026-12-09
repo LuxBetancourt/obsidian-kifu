@@ -120,6 +120,8 @@ SGF files from elsewhere work too. `TE` and `BM` are read as ✓ and ✗ (that i
 
 A board is treated as a problem when its position was **set up with stones of both colours** and there are **moves saved** from it. Marks alone do not make one: a reviewed game has its good and bad moves marked too, and stays a game record. Say `problem: yes` or `problem: no` to decide yourself, or use the switch: the **🎓 graduation cap** button under the lock while a board is unlocked, or **Kifu → Problem board** in the editor's right-click menu (for the board you right-clicked, or the block the cursor is in). The switch writes a `problem:` line only when the board would not decide the same by itself. A board that is not a problem still follows saved moves and answers them, but it does not judge by itself: only a line you marked ✓ or ✗ shows its verdict, once it has been played out to the end. With `problem: no`, nothing is judged at all.
 
+If you would rather decide every time, turn off **Settings → Kifu → Recognize problems**. A board in a note is then a problem only when its block says `problem: yes` (the 🎓 button writes that line). A board drawn straight from an SGF file, in its own tab, embedded or through a link, has no block to hold such a line and is still recognized.
+
 To keep a problem from looking familiar, press the **shuffle** button under the lock while the board is unlocked (or write `randomize: on`). Each time the note is opened, the locked board is then shown turned or mirrored (any of the eight ways for a square board; a board that is not square is only mirrored), and half the time with the colours swapped, so a "Black to play" problem becomes "White to play". Captions and comments follow: "Black" and "White" in them change places. Only the picture changes: what you play is looked up as recorded, and unlocking shows the board the way it is written.
 
 ## Figures and numbers
@@ -144,7 +146,7 @@ For a stretch of a longer game, give the moves:
 | `numbers: off` | no numbers on this board, not even while playing |
 | `move: 50` | just the position after move 50, no numbers |
 
-A figure is drawn the way kifu are printed: a stone captured during the figure stays where it was, and a move played on an occupied point is listed underneath ("⑦ at ③"). As soon as you step through the moves or play on, you see the real position.
+A figure is drawn the way kifu are printed: a stone captured during the figure stays where it was, and a move played on an occupied point is listed underneath ("⑦ at ③"). Where the stone drawn on that point has no number, the list says what the move did instead of naming the point: "④ captures" when it takes stones and that side could have taken none anywhere else, "③ connects" when it fills a ko. Any other such move is listed with its point ("④ at B4"). As soon as you step through the moves or play on, you see the real position.
 
 A **variation** is numbered on its own, as variation diagrams are printed: its first move is 1, counted from where it leaves the main line, and only its own stones carry numbers. A variation that branches off a variation counts on (after its third move, the next is 4). That holds locked or not, so a move you try after stepping back from where a locked board rests is 1 too. The move tree and the line under it count the same way; the panel's header keeps the move's place in the whole game. A problem's lines all count from its start, and a file that numbers a variation itself (`MN[]`) keeps its numbers.
 
