@@ -3440,7 +3440,8 @@ await scenario('the button under the lock of an unlocked board puts an empty boa
 	await sleep(300);
 	assert.equal(await doc(page), USUAL.replace('W[dp])\n', 'W[dp])\n---\n'));
 	assert.deepEqual(await isEditing(page), [true, true]);
-	// again from the first: the new one goes right after it
+	// the tools under the row are the new board's (the first was alone until now, and pressed before it was there)
+	await rowTool(page, 'White stone').click();
 	await clickPoint(page, 1, 'dd');
 	await sleep(700);
 	await hover(page, 0);
@@ -3449,7 +3450,7 @@ await scenario('the button under the lock of an unlocked board puts an empty boa
 	assert.equal(blocks(await doc(page))[0].split('\n---').length, 3);
 	assert.equal(blocks(await doc(page))[0].split('\n---')[1], '');
 	assert.deepEqual(await isEditing(page), [true, true, true]);
-	assert.deepEqual([await stones(page, 1), await stones(page, 2)], [{ black: 0, white: 0 }, { black: 1, white: 0 }]);
+	assert.deepEqual([await stones(page, 1), await stones(page, 2)], [{ black: 0, white: 0 }, { black: 0, white: 1 }]);
 	await page.evaluate(() => window.harness.views[0].undo());
 	await sleep(300);
 	assert.equal(blocks(await doc(page))[0].split('\n---').length, 2);

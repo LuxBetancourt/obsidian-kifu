@@ -1042,7 +1042,8 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	 */
 	#toolsForward(): void {
 		const s = this.session;
-		if (!this.#inRow || !s) return;
+		if (!s) return;
+		// (a board alone as well: once a board is put beside it, its turn was before the new board's)
 		toolsTurn.set(s, ++turn);
 		const host = this.#toolsHost;
 		if (!host) return;
