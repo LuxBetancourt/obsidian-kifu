@@ -392,5 +392,11 @@
 	"there is text between this board and the one above it, so they were not combined.": "此棋盤與上方棋盤之間有文字，因此沒有合併。",
 	"there is text between this board and the one below it, so they were not combined.": "此棋盤與下方棋盤之間有文字，因此沒有合併。",
 	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "這兩個棋盤不在同一個引用或清單中，或程式碼區塊的圍欄不同，因此沒有合併。",
-	"the note could not be changed, so the boards were not combined.": "無法修改筆記，因此沒有合併棋盤。"
+	"the note could not be changed, so the boards were not combined.": "無法修改筆記，因此沒有合併棋盤。",
+	"Boards side by side": "棋盤並排",
+	"A kifu block can hold several boards in a row. Unlock a board and press the button under its lock that shows a board with a plus: an empty board appears beside it. In the note's text, a line holding only --- comes between two boards. The tools of an unlocked board are under the whole row, and they are the tools of the board you clicked last. When the boards are too wide for the note they are all drawn smaller, and below a certain size the last ones go to the next line. Two blocks that follow each other can be joined with the commands \"Combine with the board above\" and \"Combine with the board below\".": "一個 kifu 區塊可以放進排成一列的幾個棋盤。將棋盤解鎖，按下鎖下方畫著棋盤和加號的按鈕，它旁邊就會出現一個空棋盤。在筆記的文字裡，兩個棋盤之間是只有 --- 的一行。已解鎖棋盤的工具在整列的下方，顯示的是你最後點選的那個棋盤的工具。棋盤比筆記寬時，全部依相同比例畫小；小到一定程度後，後面的棋盤會移到下一列。前後相連的兩個區塊，可以用命令「與上方棋盤合併」和「與下方棋盤合併」合成一個。",
+	"Go on from the end of a game": "從終局接著下",
+	"\"Duplicate board beside as starting position\" puts a copy of a board next to it. The copy has the stones of the final position as setup and none of the moves, so it is a place to play on from, or to try a variation. The command is in the command palette and in the Kifu menu when you right-click a board. \"Duplicate board as starting position\" puts the copy under the board instead.": "「將棋盤複製到旁邊作為初始局面」會在棋盤旁邊放一個複本。複本裡是最終局面的棋子，作為擺好的子，沒有著手，可以從那裡接著下，或試一個變化。這個命令在命令面板裡，對棋盤按右鍵時也在 Kifu 選單裡。「將棋盤複製為初始局面」則把複本放在棋盤下方。",
+	"Flip and rotate a board": "翻轉與旋轉棋盤",
+	"Four commands turn the board you clicked last: \"Flip board horizontally\", \"Flip board vertically\", \"Rotate board clockwise\" and \"Rotate board counterclockwise\". They rewrite the game itself, with its variations and marks, and a \"view:\" line such as top-right is changed to match. One undo takes a turn back.": "有四個命令可以轉動你最後點選的棋盤：「水平翻轉棋盤」「垂直翻轉棋盤」「順時針旋轉棋盤」和「逆時針旋轉棋盤」。它們改寫的是棋譜本身，包括變化和標記，top-right 這類 \"view:\" 行也會跟著改變。復原一次即可轉回去。"
 }

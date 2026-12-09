@@ -61,12 +61,16 @@ async function record(name, { setup, ...opts }, fn) {
 		document.body.appendChild(cap);
 		let off = 0;
 		const arrows = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc' };
-		addEventListener('keydown', (e) => {
-			if (e.key === 'Shift' || e.key === 'Control') return;
-			cap.textContent = arrows[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
+		const show = (text) => {
+			cap.textContent = text;
 			cap.classList.add('on');
 			clearTimeout(off);
 			off = setTimeout(() => cap.classList.remove('on'), 900);
+		};
+		window.__cap = show;
+		addEventListener('keydown', (e) => {
+			if (e.key === 'Shift' || e.key === 'Control') return;
+			show(arrows[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key));
 		}, true);
 	});
 	const ready = (Date.now() - t0) / 1000;
@@ -564,6 +568,169 @@ await record('lastmove', {
 	const numbers = await page.locator('.kifu-svg .kifu-text').allTextContents();
 	if (numbers.sort().join() !== '1,2,3') throw new Error(`lastmove: the variation is numbered ${numbers.join()}`);
 	await key(page, 'Escape', 1800);
+});
+
+// Obsidian's command palette, which the stand-in does not have: one like it is drawn (app.css
+// values, the default light theme), listing the plugin's commands as Obsidian names them.
+const PALETTE_LOOK = `
+	.fake-prompt { position: fixed; z-index: 95; left: 50%; top: 84px; transform: translateX(-50%); width: 448px; display: flex; flex-direction: column;
+		background: #fff; border: 1px solid #d4d4d4; border-radius: 12px; overflow: hidden; color: #222; font-size: 15px; line-height: 1.5;
+		box-shadow: 0px 1.8px 7.3px rgba(0,0,0,.071), 0px 6.3px 24.7px rgba(0,0,0,.112), 0px 30px 90px rgba(0,0,0,.2) }
+	.fake-prompt .prompt-input { display: flex; align-items: center; height: 40px; padding: 0 24px; border-bottom: 1px solid #f6f6f6; white-space: pre }
+	.fake-prompt .prompt-input.is-empty .q { color: #ababab }
+	.fake-prompt .caret { order: 1; width: 1px; height: 19px; background: #222 }
+	.fake-prompt .prompt-input.is-empty .caret { order: -1 }
+	.fake-prompt .prompt-results { padding: 12px; max-height: 232px; overflow: hidden }
+	.fake-prompt .suggestion-item { padding: 6px 12px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+	.fake-prompt .suggestion-item.is-selected { background: rgba(0,0,0,.067) }
+	.fake-prompt .suggestion-highlight { font-weight: 700 }
+	.fake-prompt .prompt-instructions { display: flex; justify-content: center; gap: 12px; padding: 8px; font-size: 12px; color: #5c5c5c; border-top: 1px solid #f6f6f6 }
+	.fake-prompt .prompt-instructions b { font-weight: 600; margin-right: 4px }`;
+
+/**
+ * Run one of the plugin's commands as from the command palette: Ctrl+P, a few letters typed
+ * (the list narrows to the commands that have them), down to the command, Enter.
+ */
+async function palette(page, typed, id) {
+	await page.evaluate(() => {
+		window.__cap('Ctrl+P');
+		const all = window.harness.app._commands.map((c) => ({ id: c.id, name: 'Kifu: ' + c.name }));
+		const el = (parent, tag, cls, text = '') => {
+			const e = document.createElement(tag);
+			e.className = cls;
+			e.textContent = text;
+			parent.appendChild(e);
+			return e;
+		};
+		const box = el(document.body, 'div', 'fake-prompt');
+		const input = el(box, 'div', 'prompt-input');
+		const q = el(input, 'span', 'q');
+		el(input, 'span', 'caret');
+		const results = el(box, 'div', 'prompt-results');
+		const foot = el(box, 'div', 'prompt-instructions');
+		for (const [k, what] of [['↑↓', 'to navigate'], ['↵', 'to use'], ['esc', 'to dismiss']]) el(el(foot, 'span', ''), 'b', '', k).after(what);
+		let shown = [];
+		const select = (i) => [...results.children].forEach((r, k) => r.classList.toggle('is-selected', k === i));
+		window.__palette = {
+			type(text) {
+				input.classList.toggle('is-empty', !text);
+				q.textContent = text || 'Select a command...';
+				shown = all.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));
+				results.replaceChildren();
+				for (const c of shown) {
+					const row = el(results, 'div', 'suggestion-item');
+					const at = text ? c.name.toLowerCase().indexOf(text.toLowerCase()) : -1;
+					if (at < 0) row.textContent = c.name;
+					else {
+						row.append(c.name.slice(0, at));
+						el(row, 'span', 'suggestion-highlight', c.name.slice(at, at + text.length));
+						row.append(c.name.slice(at + text.length));
+					}
+				}
+				select(0);
+				return shown.map((c) => c.id);
+			},
+			select,
+			close: () => box.remove(),
+		};
+		window.__palette.type('');
+	});
+	await sleep(900);
+	let ids = [];
+	for (let i = 1; i <= typed.length; i++) {
+		ids = await page.evaluate((text) => window.__palette.type(text), typed.slice(0, i));
+		await sleep(170);
+	}
+	const at = ids.indexOf(id);
+	if (at < 0) throw new Error(`palette: "${typed}" does not list ${id}: ${ids.join()}`);
+	await sleep(600);
+	for (let k = 1; k <= at; k++) {
+		await page.evaluate((k) => { window.__cap('↓'); window.__palette.select(k); }, k);
+		await sleep(500);
+	}
+	await sleep(400);
+	await page.evaluate((id) => {
+		window.__cap('Enter');
+		window.__palette.close();
+		window.harness.app._commands.find((c) => c.id === id).callback();
+	}, id);
+}
+
+/** A button of the tools shown under a row of boards. */
+const rowTool = (page, title) => page.locator(`.kifu-row-tools:not([hidden]) .kifu-tools .kifu-btn[aria-label^="${title}"]`);
+const text = (page) => page.evaluate(() => window.harness.views[0].data);
+
+// 11. Boards side by side: the button under the lock of an unlocked board puts an empty board
+// beside it (both drawn smaller, to fit the note); a few stones set up on it with the tools under the row.
+await record('side', {
+	files: { 'Side.md': '# A game\n\n```kifu\nview: full\nscale: 150%\n' + SMALL + '\n```\n' },
+	panes: [{ path: 'Side.md', mode: 'source' }],
+	autosave: 100,
+	data: { revealPanel: false },
+}, async (page) => {
+	const box = await page.locator('.kifu-svg').boundingBox();
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+	await sleep(300);
+	await press(page, lockBtn(page));
+	await sleep(900);
+	await press(page, page.locator('.kifu-ctl .kifu-btn[aria-label="Add a board beside"]'));
+	await sleep(1500);
+	await press(page, rowTool(page, 'Black stone'));
+	await sleep(300);
+	for (const pt of ['cc', 'cd', 'dc']) await tap(page, 1, pt);
+	await sleep(300);
+	await press(page, rowTool(page, 'White stone'));
+	await sleep(300);
+	for (const pt of ['dd', 'ed', 'de']) await tap(page, 1, pt);
+	await sleep(900);
+	const now = await text(page);
+	if (!now.includes('\n---\n') || !/AB\[cc\]\[dc\]\[cd\]AW\[dd\]\[ed\]\[de\]|AB(\[..\]){3}AW(\[..\]){3}/.test(now)) throw new Error('side: ' + JSON.stringify(now));
+	await press(page, lockBtn(page, 1));
+	await sleep(700);
+	await press(page, lockBtn(page, 0));
+	await sleep(1500);
+});
+
+// 12. "Duplicate board beside as starting position": the end of the game as a board of its own,
+// its stones without their numbers, and a few moves played on from there.
+await record('duplicate', {
+	files: { 'Game.md': '# A game\n\n```kifu\nnumbers: on\nview: full\nscale: 150%\n' + SMALL + '\n```\n' },
+	panes: [{ path: 'Game.md', mode: 'source' }],
+	autosave: 100,
+	data: { revealPanel: false },
+	setup: (page) => page.addStyleTag({ content: PALETTE_LOOK }),
+}, async (page) => {
+	await page.locator('.kifu').first().evaluate((e) => e.focus());
+	await sleep(900);
+	await palette(page, 'dupl', 'duplicate-board-beside');
+	await sleep(1700);
+	const now = await text(page);
+	if (!now.includes('\n---\n') || !now.includes('AB[') || (await page.locator('.kifu-svg').count()) !== 2) throw new Error('duplicate: ' + JSON.stringify(now));
+	for (const pt of ['ff', 'fg', 'eg']) {
+		await tap(page, 1, pt);
+		await sleep(500);
+	}
+	await sleep(1200);
+});
+
+// 13. Flipping and turning: a corner fight turned a quarter clockwise, then flipped left to right.
+const CORNER = '(;GM[1]FF[4]SZ[9];B[gc];W[gd];B[fd];W[ge];B[hd];W[fe];B[ed]LB[he:a])';
+
+await record('turn', {
+	files: { 'Corner.md': '# A corner\n\n```kifu\nnumbers: on\nview: full\nscale: 190%\n' + CORNER + '\n```\n' },
+	panes: [{ path: 'Corner.md', mode: 'source' }],
+	autosave: 100,
+	data: { revealPanel: false },
+	setup: (page) => page.addStyleTag({ content: PALETTE_LOOK }),
+}, async (page) => {
+	await page.locator('.kifu').first().evaluate((e) => e.focus());
+	await sleep(1100);
+	await palette(page, 'rot', 'rotate-board-clockwise');
+	await sleep(1900);
+	if (!(await text(page)).includes(';B[gg];W[fg];B[ff];W[eg];B[fh];W[ef];B[fe]LB[eh:a]')) throw new Error('turn: ' + JSON.stringify(await text(page)));
+	await palette(page, 'flip', 'flip-board-horizontally');
+	await sleep(1900);
+	if (!(await text(page)).includes(';B[cg];W[dg];B[df];W[eg];B[dh];W[ef];B[de]LB[eh:a]')) throw new Error('turn: ' + JSON.stringify(await text(page)));
 });
 
 await browser.close();

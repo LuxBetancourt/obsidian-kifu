@@ -24,6 +24,24 @@ export interface News {
  */
 export const NEWS: News[] = [
 	{
+		version: '1.10.0',
+		title: msg('Boards side by side'),
+		text: msg('A kifu block can hold several boards in a row. Unlock a board and press the button under its lock that shows a board with a plus: an empty board appears beside it. In the note\'s text, a line holding only --- comes between two boards. The tools of an unlocked board are under the whole row, and they are the tools of the board you clicked last. When the boards are too wide for the note they are all drawn smaller, and below a certain size the last ones go to the next line. Two blocks that follow each other can be joined with the commands "Combine with the board above" and "Combine with the board below".'),
+		image: 'side.gif',
+	},
+	{
+		version: '1.10.0',
+		title: msg('Go on from the end of a game'),
+		text: msg('"Duplicate board beside as starting position" puts a copy of a board next to it. The copy has the stones of the final position as setup and none of the moves, so it is a place to play on from, or to try a variation. The command is in the command palette and in the Kifu menu when you right-click a board. "Duplicate board as starting position" puts the copy under the board instead.'),
+		image: 'duplicate.gif',
+	},
+	{
+		version: '1.10.0',
+		title: msg('Flip and rotate a board'),
+		text: msg('Four commands turn the board you clicked last: "Flip board horizontally", "Flip board vertically", "Rotate board clockwise" and "Rotate board counterclockwise". They rewrite the game itself, with its variations and marks, and a "view:" line such as top-right is changed to match. One undo takes a turn back.'),
+		image: 'turn.gif',
+	},
+	{
 		version: '1.9.0',
 		title: msg('Kifu in your language'),
 		text: msg("Kifu's buttons, menus, messages and settings come in Japanese, Simplified and Traditional Chinese, Korean, French, German and Spanish as well as English. They follow Obsidian's language; Settings → Kifu → Language picks another. All but English are AI translations, and may have mistakes."),
