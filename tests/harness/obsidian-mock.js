@@ -341,6 +341,8 @@
 			const a = this._offset(from); const b = this._offset(to ?? from);
 			this.view._edit(this.view.data.slice(0, a) + text + this.view.data.slice(b));
 		}
+		// (this plain editor has nothing to scroll: what it was asked to bring into view is kept)
+		scrollIntoView(range, center) { this._scrolled = { range, center: !!center }; }
 	}
 
 	class View extends Component {

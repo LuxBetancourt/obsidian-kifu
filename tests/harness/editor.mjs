@@ -574,6 +574,141 @@ await scenario('migrate the focused board to an SGF file', { files: { 'N.md': '#
 	assert.ok((await notices(page)).some((n) => n.includes('N.sgf')), 'a notice names the file');
 });
 
+/* The "Duplicate board as starting position" command: under the focused board, a copy whose
+   setup stones are the position at the end of its main line, with the board's look and none
+   of its moves. */
+/** Run the command on the nth board, made the focused one first (as a click on it does). */
+const duplicate = (page, i = 0) =>
+	page.evaluate((i) => {
+		if (i !== null) document.querySelectorAll('.kifu')[i].dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+		window.harness.app._commands.find((c) => c.id === 'duplicate-board').callback();
+	}, i);
+const STUDY = '# Study\n\n```kifu\ncoords: on\nmove: 2\n(;GM[1]FF[4]CA[UTF-8]SZ[9];B[ba];W[aa];B[ab];W[gg])\n```\n\n```kifu\n(;SZ[9]AB[ee])\n```\n\nend\n';
+await scenario('duplicate the focused board as a starting position: the copy goes under it, one step to undo', { files: { 'N.md': STUDY }, live: ['N.md'], autosave: 150 }, async (page) => {
+	await duplicate(page, 0);
+	await sleep(300);
+	// White's corner stone was taken; Black to move, as the stones alone say; "move: 2" was about the moves
+	const copy = '```kifu\ncoords: on\n(;GM[1]FF[4]CA[UTF-8]SZ[9]AB[ba][ab]AW[gg])\n```';
+	assert.equal(await doc(page), STUDY.replace('W[gg])\n```\n', 'W[gg])\n```\n\n' + copy + '\n'));
+	assert.equal(await boardCount(page), 3);
+	assert.deepEqual(await stones(page, 1), { black: 2, white: 1 });
+	// the copy comes in locked, as any board in a note does
+	assert.deepEqual(await isEditing(page), [false, false, false]);
+	// one undo in the editor takes it away
+	await setCursor(page, 0, 0);
+	await page.keyboard.press('Control+z');
+	await sleep(200);
+	assert.equal(await doc(page), STUDY);
+	assert.equal(await boardCount(page), 2);
+	assert.deepEqual(await editorLog(page), ['editor handled undo']);
+	assert.deepEqual(await notices(page), []);
+});
+
+// (each note starts with a heading: the stand-in's cursor starts on the first line, and a block the cursor is in shows its text, not its board)
+await scenario('duplicate: edits not written yet go into the copy, moves tried out on a locked board do not', { files: { 'N.md': '# N\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n```\n\n```kifu\n(;SZ[9];B[ee])\n```\n' }, live: ['N.md'], autosave: 5000 }, async (page) => {
+	// the first board unlocked, a move played (written five seconds later), the command run at once
+	await toggleLock(page, 0);
+	await clickPoint(page, 0, 'ce');
+	await duplicate(page, 0);
+	await sleep(300);
+	const first = '# N\n\n```kifu\n(;SZ[9];B[cc];W[gg];B[ce])\n```\n\n```kifu\n(;GM[1]FF[4]CA[UTF-8]SZ[9]AB[cc][ce]AW[gg]PL[W])\n```\n';
+	assert.equal(await doc(page), first + '\n```kifu\n(;SZ[9];B[ee])\n```\n');
+	// (the board being edited is still: the copy went in after its block)
+	assert.deepEqual(await isEditing(page), [true, false, false]);
+	await toggleLock(page, 0);
+	// the last board, locked: its coordinates turned on from the right-click menu (written five seconds
+	// later: the copy takes its look from the block, so the block is written first) ...
+	const p = await pointXY(page, 2, 'ee');
+	await page.mouse.click(p.x, p.y, { button: 'right' });
+	await page.evaluate(() => {
+		const h = window.harness;
+		const m = new window.__obsidian.Menu();
+		h.app.workspace.trigger('editor-menu', m, h.views[0].editor, h.views[0]);
+		const item = m.items[0].submenu.items.find((i) => i.title.startsWith('Coordinates:'));
+		item.submenu.items.find((s) => s.title === 'On').click(new MouseEvent('click'));
+	});
+	// ... and a move tried out on it, which is not the game's, nor the copy's
+	await clickPoint(page, 2, 'gc');
+	assert.deepEqual(await stones(page, 2), { black: 1, white: 1 });
+	assert.equal(await doc(page), first + '\n```kifu\n(;SZ[9];B[ee])\n```\n');
+	await duplicate(page, 2);
+	await sleep(300);
+	assert.equal(await doc(page), first + '\n```kifu\ncoords: on\n(;SZ[9];B[ee])\n```\n\n```kifu\ncoords: on\n(;GM[1]FF[4]CA[UTF-8]SZ[9]AB[ee])\n```\n');
+	assert.deepEqual(await notices(page), []);
+});
+
+await scenario('duplicate a board in a callout, and one that reads an SGF file', { files: { 'N.md': '> [!note] A study\n> ```kifu\n> (;SZ[9];B[cc];W[gg])\n> ```\n\n```kifu\nsgf: [[G.sgf]]\nscale: 80%\n```\n\nend\n', 'G.sgf': '(;GM[1]SZ[9]PB[Black];B[cc];W[gg];B[ee])' }, live: ['N.md'], autosave: 150 }, async (page) => {
+	await sleep(200);
+	await duplicate(page, 0);
+	await sleep(300);
+	// the copy stays in the callout, with a quoted blank line before it
+	const callout = '> [!note] A study\n> ```kifu\n> (;SZ[9];B[cc];W[gg])\n> ```\n>\n> ```kifu\n> (;GM[1]FF[4]CA[UTF-8]SZ[9]AB[cc]AW[gg])\n> ```\n';
+	assert.equal(await doc(page), callout + '\n```kifu\nsgf: [[G.sgf]]\nscale: 80%\n```\n\nend\n');
+	// a copy of a board that reads a file holds its position itself, and the file is left as it was
+	await duplicate(page, 2);
+	await sleep(300);
+	assert.equal(await doc(page), callout + '\n```kifu\nsgf: [[G.sgf]]\nscale: 80%\n```\n\n```kifu\nscale: 80%\n(;GM[1]FF[4]CA[UTF-8]SZ[9]AB[cc][ee]AW[gg]PL[W])\n```\n\nend\n');
+	assert.equal(await text(page, 'G.sgf'), '(;GM[1]SZ[9]PB[Black];B[cc];W[gg];B[ee])');
+	assert.equal(await boardCount(page), 4);
+	assert.deepEqual(await notices(page), []);
+});
+
+/* The copy may go in below the bottom of the pane: it is brought into sight, the whole of
+   it if it fits, else its top; and the page does not move when it is in sight already. */
+for (const [name, height, look] of [['below the pane', 900, ''], ['below the pane, taller than it', 420, 'scale: 200%\n'], ['in sight already', 1400, '']]) {
+	const note = '# N\n\n' + (name === 'in sight already' ? '' : filler(30) + '\n\n') + '```kifu\n' + look + '(;SZ[9];B[cc];W[gg])\n```\n\n' + filler(30) + '\n';
+	await scenario(`duplicate: the copy is brought into sight [${name}]`, { files: { 'N.md': note }, live: ['N.md'], height }, async (page) => {
+		// the board at the bottom of the pane (the copy will go in under it, out of sight), or at the top of the note;
+		// brought near the pane first (CodeMirror draws only what is near it)
+		await page.evaluate(() => {
+			const cm = window.harness.views[0].cm;
+			cm.scrollDOM.scrollTop = cm.lineBlockAt(cm.state.doc.toString().indexOf('```kifu')).top;
+		});
+		await sleep(200);
+		await page.evaluate(() => document.querySelector('.kifu').scrollIntoView({ block: 'end' }));
+		// and the cursor at the end of the note, far out of sight (where the editor's own scroll after a change would go)
+		await page.evaluate(() => { const cm = window.harness.views[0].cm; cm.dispatch({ selection: { anchor: cm.state.doc.length } }); });
+		await sleep(200);
+		const at = () =>
+			page.evaluate(() => {
+				const pane = document.querySelector('.cm-scroller');
+				const r = pane.getBoundingClientRect();
+				const copy = document.querySelectorAll('.kifu')[1]?.getBoundingClientRect() ?? null;
+				return { top: pane.scrollTop, pane: [r.top, r.bottom], copy: copy && [copy.top, copy.bottom] };
+			});
+		const before = await at();
+		await duplicate(page, 0);
+		await sleep(500);
+		const after = await at();
+		assert.ok(after.copy, 'the copy is on the page');
+		const [top, bottom] = after.pane;
+		const [ctop, cbottom] = after.copy;
+		if (name === 'in sight already') {
+			assert.equal(after.top, before.top);
+			assert.ok(cbottom <= bottom, `the copy (${ctop}–${cbottom}) is in the pane (${top}–${bottom})`);
+		} else if (cbottom - ctop < bottom - top) {
+			assert.ok(name === 'below the pane', `a copy ${cbottom - ctop} px high fits the pane, ${bottom - top} px high`);
+			assert.ok(after.top > before.top, 'the page moved');
+			assert.ok(ctop >= top && cbottom <= bottom, `the whole copy (${ctop}–${cbottom}) is in the pane (${top}–${bottom})`);
+		} else {
+			assert.ok(name !== 'below the pane', `a copy ${cbottom - ctop} px high does not fit the pane, ${bottom - top} px high`);
+			assert.ok(ctop >= top && ctop <= top + 12, `the copy's top (${ctop}) is at the pane's (${top})`);
+		}
+		assert.deepEqual(await notices(page), []);
+	});
+}
+
+await scenario('duplicate: with no board in focus, or one with no game, a notice says why', { files: { 'N.md': '# N\n\n```kifu\nsgf: [[Missing.sgf]]\n```\n' }, live: ['N.md'] }, async (page) => {
+	await sleep(200);
+	await duplicate(page, null);
+	await sleep(100);
+	assert.deepEqual(await notices(page), ['Kifu: no board is in focus. Click a board first, then run this command.']);
+	await duplicate(page, 0);
+	await sleep(100);
+	assert.equal((await notices(page))[1], 'Kifu: this board has no game to copy yet.');
+	assert.equal(await doc(page), '# N\n\n```kifu\nsgf: [[Missing.sgf]]\n```\n');
+});
+
 await scenario('the editor menu: a Kifu submenu, or plain items where submenus are missing', { files: { 'N.md': 'first line\n\nlast' }, live: ['N.md'], autosave: 150 }, async (page) => {
 	const res = await page.evaluate(async () => {
 		const h = window.harness;

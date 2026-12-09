@@ -28,7 +28,7 @@ import {
 	unescapeText,
 	xy2pt,
 } from './sgf';
-import { FigureNote, Replay, buildFigure, nextMoveNo, ownNumber, replay } from './goban';
+import { FigureNote, Replay, buildFigure, nextMoveNo, ownNumber, replay, toPlay } from './goban';
 import {
 	Numbers,
 	Rect,
@@ -615,25 +615,7 @@ export class Session {
 
 	/** Whose turn it is at a node. */
 	toPlay(node: SgfNode = this.cur): Color {
-		const colorOf = (v: string) => (/^(w|2)/i.test(v) ? WHITE : BLACK);
-		const pl = node.props.PL?.[0];
-		if (pl) return colorOf(pl);
-		for (const c of node.children) {
-			if (c.temp) continue;
-			const m = getMove(c, this.w, this.h);
-			if (m) return m.color;
-		}
-		let black = false;
-		let white = false;
-		for (let n: SgfNode | null = node; n; n = n.parent) {
-			const m = getMove(n, this.w, this.h);
-			if (m) return m.color === BLACK ? WHITE : BLACK;
-			if (n !== node && n.props.PL) return colorOf(n.props.PL[0] ?? '');
-			if (n.props.AB) black = true;
-			if (n.props.AW) white = true;
-		}
-		// Nothing played yet: White moves first after handicap stones, otherwise Black.
-		return black && !white ? WHITE : BLACK;
+		return toPlay(node, this.w, this.h);
 	}
 
 	/** Which moves get numbers, and what the first of them is called. */

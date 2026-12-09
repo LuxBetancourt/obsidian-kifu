@@ -1,6 +1,6 @@
 /** Board state and the rules needed to play a position out: captures, suicide, simple ko. */
 
-import { SgfNode, getMove, points, coord } from './sgf';
+import { BLACK, Color, SgfNode, WHITE, getMove, points, coord } from './sgf';
 
 export class Board {
 	readonly w: number;
@@ -153,6 +153,29 @@ function applySetup(node: SgfNode, board: Board, num: Int32Array | null): void {
 	put(p.AW, 2);
 	put(p.AE, 0);
 	board.ko = -1;
+}
+
+/** Whose turn it is at a node of a game on a board w × h. */
+export function toPlay(node: SgfNode, w: number, h: number): Color {
+	const colorOf = (v: string) => (/^(w|2)/i.test(v) ? WHITE : BLACK);
+	const pl = node.props.PL?.[0];
+	if (pl) return colorOf(pl);
+	for (const c of node.children) {
+		if (c.temp) continue;
+		const m = getMove(c, w, h);
+		if (m) return m.color;
+	}
+	let black = false;
+	let white = false;
+	for (let n: SgfNode | null = node; n; n = n.parent) {
+		const m = getMove(n, w, h);
+		if (m) return m.color === BLACK ? WHITE : BLACK;
+		if (n !== node && n.props.PL) return colorOf(n.props.PL[0] ?? '');
+		if (n.props.AB) black = true;
+		if (n.props.AW) white = true;
+	}
+	// Nothing played yet: White moves first after handicap stones, otherwise Black.
+	return black && !white ? WHITE : BLACK;
 }
 
 /** Does the node give its move a number of its own (MN[])? */

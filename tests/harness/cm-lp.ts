@@ -8,7 +8,7 @@
  */
 import * as cmState from '@codemirror/state';
 import * as cmView from '@codemirror/view';
-import { Annotation, ChangeSet, EditorState, StateField } from '@codemirror/state';
+import { Annotation, ChangeSet, EditorSelection, EditorState, StateField } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, WidgetType, keymap } from '@codemirror/view';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -251,6 +251,12 @@ class CMEditor {
 		// (as Obsidian's editor does after a change: the cursor is scrolled into view, which
 		// is what pulls the page away from a board that wrote its block)
 		this.cm.dispatch({ changes: { from: this.off(from), to: this.off(to ?? from), insert: text }, scrollIntoView: true });
+	}
+
+	/** As Obsidian's: the range brought into view, as little as it takes (or to the middle). */
+	scrollIntoView(range: { from: Pos; to: Pos }, center?: boolean): void {
+		const at = EditorSelection.range(this.off(range.from), this.off(range.to));
+		this.cm.dispatch({ effects: EditorView.scrollIntoView(at, { y: center ? 'center' : 'nearest' }) });
 	}
 }
 

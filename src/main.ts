@@ -21,7 +21,8 @@ import {
 	requestUrl,
 } from 'obsidian';
 import { BLOCK_LANG, DEFAULT_SETTINGS, HANDBACK, KifuSettings, VIEW_TYPE } from './config';
-import { FoundBlock, Note, Place, alike, bodyLines, follow, normalize, reading, replaceBody, sameText, squash } from './blocks';
+import { FoundBlock, Note, Place, addBlockUnder, alike, bodyLines, follow, linesUnder, normalize, reading, replaceBody, sameText, squash } from './blocks';
+import { duplicateBody } from './duplicate';
 import { Host, Session } from './session';
 import { problemApi, problemId, problemUrl, readProblem, sessionMessage } from './goproblems';
 import { Fetched, ImportError } from './importing';
@@ -179,6 +180,11 @@ export default class KifuPlugin extends Plugin implements Host {
 			id: 'migrate-to-sgf',
 			name: msg('Move the focused board to an SGF file'),
 			callback: () => void this.#migrateToSgf(),
+		});
+		this.#command({
+			id: 'duplicate-board',
+			name: msg('Duplicate board as starting position'),
+			callback: () => void this.#duplicate(),
 		});
 		this.#command({
 			id: 'show-tree',
@@ -671,6 +677,94 @@ export default class KifuPlugin extends Plugin implements Host {
 			return;
 		}
 		new Notice('Kifu: ' + t('this board now reads from {file}.', { file: sgfFile.path }));
+	}
+
+	/**
+	 * Put a copy of the focused board (the one the move tree panel follows) under it, starting
+	 * from the position at the end of its main line (see duplicate.ts), with its look. Written
+	 * the way the note is being edited, through its editor (one step to undo), or into the file
+	 * when no editor has the note open; only where the board's own block can be told for sure.
+	 */
+	async #duplicate(): Promise<void> {
+		const s = this.activeSession;
+		if (!s) {
+			new Notice('Kifu: ' + t('no board is in focus. Click a board first, then run this command.'));
+			return;
+		}
+		const why = this.#cantDuplicate(s);
+		if (why) {
+			new Notice('Kifu: ' + why);
+			return;
+		}
+		const file = this.app.vault.getAbstractFileByPath(s.notePath);
+		if (!(file instanceof TFile)) {
+			new Notice('Kifu: ' + t("can't find this board's note."));
+			return;
+		}
+		if (file.extension.toLowerCase() !== 'md') {
+			new Notice('Kifu: ' + t("this board is not in a note, so a copy can't be put under it."));
+			return;
+		}
+		// Edits not written yet go into the block first: the copy's option lines are read from the
+		// block (its game comes from the board itself, edits and all).
+		if (s.dirtyTree || s.dirtyHeader) {
+			const out = await saveSession(this.app, s, this.#hooks);
+			if (out !== 'ok') {
+				new Notice('Kifu: ' + t("couldn't save this board, so it was not copied."));
+				return;
+			}
+		}
+		const copy = (body: string): string => duplicateBody(body, s.root, s.w, s.h);
+		try {
+			// (the editor of the pane the board was used in, where the copy is to be brought into sight;
+			// the note may be open in another pane too)
+			const pane = this.#leafOf(s)?.view;
+			const view = pane instanceof MarkdownView && pane.file?.path === s.notePath ? pane : this.#editorFor(s.notePath);
+			if (view) {
+				const note = read(view.editor.getValue());
+				const found = this.#ourBlock(note, s);
+				if (!found) {
+					new Notice('Kifu: ' + t("couldn't tell which block this board is. Click the board again, then retry."));
+					return;
+				}
+				const { block } = found;
+				const editor = view.editor;
+				const lines = linesUnder(note.lines[block.open], block, copy(block.body));
+				editor.replaceRange('\n' + lines.join('\n'), { line: block.close, ch: editor.getLine(block.close).length });
+				// The page stays where it was unless the copy went in out of sight (below the bottom
+				// of the pane, where nothing would seem to have happened): then as little as brings
+				// it into sight, the whole of it, or its top when it is taller than the pane. (The
+				// range is given from its end to its start: CodeMirror keeps a range's head in sight.
+				// And this is the last scroll asked for, so it is the one done: not replaceRange's own,
+				// to the cursor, which may be anywhere.)
+				editor.scrollIntoView({ from: { line: block.close + lines.length, ch: 0 }, to: { line: block.close + 2, ch: 0 } });
+			} else {
+				let changed = false;
+				await this.app.vault.process(file, (data) => {
+					const found = this.#ourBlock(read(data), s);
+					if (!found) return data;
+					changed = true;
+					return addBlockUnder(data, found.block, copy(found.block.body));
+				});
+				if (!changed) {
+					new Notice('Kifu: ' + t("couldn't tell which block this board is. Open its note, then retry."));
+					return;
+				}
+			}
+		} catch (e) {
+			new Notice('Kifu: ' + t('the note could not be changed, so no copy was made.'));
+			console.error('Kifu: duplicate', e);
+		}
+	}
+
+	/** Why the focused board can not be copied under itself (null when it can). */
+	#cantDuplicate(s: Session): string | null {
+		if (s.gone) return t('this board is no longer in its note.');
+		if (s.link) return t('this board was brought in from a link, so it is not part of a note.');
+		if (s.fileView) return t("this board is not in a note, so a copy can't be put under it.");
+		if (!s.ready || s.error) return t('this board has no game to copy yet.');
+		if (s.fixed) return s.fixed;
+		return null;
 	}
 
 	/** Why the focused board can not be moved to a file ('' reason, or null when it can). */

@@ -297,6 +297,34 @@ export function bodyLines(block: FoundBlock, body: string): string[] {
 }
 
 /**
+ * The lines of a new block of the same language as `block`, holding `body`, to go under it: a
+ * blank line, then the block, in the same quote or list item and with the same fence. `openLine`
+ * is the line of `block`'s opening fence.
+ */
+export function linesUnder(openLine: string, block: FoundBlock, body: string): string[] {
+	const m = FENCE.exec(openLine.replace(/\r$/, ''));
+	const fence = m?.[2] ?? '```';
+	const lang = m?.[3].trim().split(/\s+/)[0] ?? '';
+	const bare = block.prefix.replace(/\s+$/, '');
+	return [bare, block.prefix + fence + lang, ...bodyLines(block, body), block.prefix + fence];
+}
+
+/**
+ * The text of a whole note with a new block holding `body` put under `block` (found in the
+ * lines of this very text), as linesUnder lays it out. Every other line comes back byte for
+ * byte, and the new lines end the way the note's do.
+ */
+export function addBlockUnder(text: string, block: FoundBlock, body: string): string {
+	const raw = text.split('\n');
+	const eol = raw[block.open].endsWith('\r') ? '\r\n' : '\n';
+	// (at the end of the closing fence's line, before its line break: a note that ends there still ends with a fence)
+	let at = 0;
+	for (let i = 0; i < block.close; i++) at += raw[i].length + 1;
+	at += raw[block.close].replace(/\r$/, '').length;
+	return text.slice(0, at) + eol + linesUnder(raw[block.open], block, body).join(eol) + text.slice(at);
+}
+
+/**
  * Replace the body of `block` (found in the lines of this very text) in the text of a
  * whole note. Every other line comes back byte for byte, line endings included.
  */

@@ -689,6 +689,27 @@ await scenario('two panes where the reading pane only follows the editor once th
 	assert.deepEqual(await page.evaluate(() => window.harness.notices()), []);
 });
 
+/* "Duplicate board as starting position" from a reading view or a plain source view: written
+   through the note's editor all the same (here one without CodeMirror), then saved to the file. */
+for (const mode of ['preview', 'source']) {
+	const note = '# N\n\n```kifu\nscale: 80%\n(;SZ[9];B[cc];W[gg];B[ee])\n```\n\nend\n';
+	await scenario(`duplicate a board as a starting position (${mode})`, { files: { 'N.md': note }, panes: [{ path: 'N.md', mode }], autosave: 150 }, async (page) => {
+		await page.evaluate(() => {
+			document.querySelector('.kifu').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+			window.harness.app._commands.find((c) => c.id === 'duplicate-board').callback();
+		});
+		await sleep(500);
+		const want = note.replace('B[ee])\n```\n', 'B[ee])\n```\n\n```kifu\nscale: 80%\n(;GM[1]FF[4]CA[UTF-8]SZ[9]AB[cc][ee]AW[gg]PL[W])\n```\n');
+		assert.equal(await doc(page), want);
+		assert.equal(await text(page, 'N.md'), want);
+		assert.equal(await boardCount(page), 2);
+		assert.deepEqual(await stones(page, 1), { black: 2, white: 1 });
+		// (the editor was asked to bring the copy into sight: from its closing fence back to its opening one)
+		assert.deepEqual(await page.evaluate(() => window.harness.views[0].editor._scrolled), { range: { from: { line: 10, ch: 0 }, to: { line: 7, ch: 0 } }, center: false });
+		assert.deepEqual(await notices(page), []);
+	});
+}
+
 /* The move tree panel shows a move's comment as rendered markdown (bold, italics, inline
    code), not as the raw text it is stored as. */
 await scenario('the move tree panel renders markdown in a comment', {
