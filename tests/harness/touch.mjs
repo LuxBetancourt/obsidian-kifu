@@ -187,6 +187,33 @@ for (const [engine, type] of [['webkit', webkit], ['chromium', chromium]]) {
 		await sleep(800);
 		assert.doesNotMatch(await game(), /TB\[aa:ci\]/);
 	});
+
+	// Boards side by side: the tools of an unlocked one are under the whole row (outside the
+	// board), with buttons a finger can hit, and a tap on another unlocked board brings its own up.
+	const pair = '# R\n\nIntro.\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n---\n(;SZ[9];B[ee];W[cg])\n```\n\nAfter.\n';
+	await scenario(`${engine}, iPad (gen 7): the tools under boards side by side, by touch`, { device: devices['iPad (gen 7)'], files: { 'R.md': pair }, autosave: 100, live: ['R.md'] }, async (page) => {
+		await page.addStyleTag({ content: '#right { display: none !important; } button { padding: 4px 20px; }' });
+		await sleep(100);
+		const shown = () => page.evaluate(() => [...document.querySelectorAll('.kifu-row-tools')].map((h) => !h.hidden));
+		const rowTool = (title) => page.locator(`.kifu-row-tools:not([hidden]) .kifu-tools .kifu-btn[aria-label^="${title}"]`);
+		const lit = (title) => rowTool(title).evaluate((b) => b.classList.contains('is-active'));
+		await lockBtn(page, 1).tap();
+		await sleep(200);
+		const sizes = await page.evaluate(() => [...document.querySelectorAll('.kifu-row-tools .kifu-btn')].map((b) => { const r = b.getBoundingClientRect(); const i = b.querySelector('svg').getBoundingClientRect(); return `${r.width}x${r.height} ${i.width}`; }));
+		assert.ok(sizes.length > 15 && sizes.every((s) => s === '34x34 22'), sizes.join(', '));
+		assert.equal(await page.evaluate(() => !!document.querySelector('.kifu-cell .kifu-tools')), false);
+		await rowTool('White stone').tap();
+		await lockBtn(page, 0).tap();
+		await sleep(200);
+		assert.deepEqual((await shown()).sort(), [false, true]);
+		assert.equal(await lit('White stone'), false);
+		const p = await pointXY(page, 1, 'dd');
+		await page.touchscreen.tap(p.x, p.y);
+		await sleep(800);
+		assert.equal(await lit('White stone'), true);
+		assert.match((await doc(page)).split('---')[1], /AW\[dd\]/);
+		assert.deepEqual(await isEditing(page), [true, true]);
+	});
 	failed += report();
 	await browser.close();
 }

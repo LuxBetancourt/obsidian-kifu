@@ -8,9 +8,11 @@ import type { Model } from '../session';
 import { Rect, pointName, starPoints } from '../options';
 import { clear, svg, svgNode } from './dom';
 import { t } from '../i18n';
+import { BAND, COORD, U } from './fit';
 
-/** Drawing units per line spacing. */
-const U = 100;
+// (how large a board is drawn to fill a space: see fit.ts)
+export { fitCell, roomFor } from './fit';
+
 const HALF = U / 2;
 /** Stone radius. */
 const R = 47.5;
@@ -25,19 +27,6 @@ const LAST_R = 40;
 export function coordSides(w: number, h: number, v: Rect): { right: boolean; top: boolean } {
 	return { right: v.x1 === w - 1 && v.x0 > 0, top: v.y0 === 0 && v.y1 < h - 1 };
 }
-
-/** Width of the band that holds coordinates. */
-const BAND = 80;
-/** Size of the coordinates' type. */
-const COORD = 38;
-/**
- * The largest the coordinates' type may be on a board drawn smaller than usual to fit a
- * space: the numbers one above the other, and the letters side by side, keep some room
- * between them.
- */
-const COORD_FIT = 60;
-/** Coordinates smaller than this many pixels can not be read: a board drawn that small to fit has none. */
-const COORD_LEAST = 6;
 
 /**
  * How highlighted points (SL) look: a light grey cell, a diagonally striped one (with or
@@ -67,25 +56,6 @@ let serial = 0;
 
 /** The width of a stripe of a striped highlight, and of the space between two: an eighth of a line spacing. */
 const STRIPE = 12.5;
-
-/**
- * A board drawn to fill `room` pixels across, `cols` lines wide, with lines sized for
- * `lineCell`: the pixels between two lines (whole ones), and the cell its coordinates are
- * sized for (0: it has none). The coordinates are as on a board of the usual size while that
- * fits between the lines. On a board drawn smaller they shrink with it, and when they would be
- * too small to read they are left out, and the board has their room.
- */
-export function fitCell(room: number, cols: number, lineCell: number, coords: boolean): { cell: number; coordCell: number } {
-	const whole = (c: number): number => Math.max(6, Math.min(200, Math.floor(c)));
-	if (coords) {
-		const cell = whole((room - (BAND * lineCell) / U) / cols);
-		if ((cell * COORD_FIT) / COORD >= lineCell) return { cell, coordCell: lineCell };
-		// (the band, as wide as the type is large, grows with the cell)
-		const small = whole(room / (cols + (BAND * COORD_FIT) / (COORD * U)));
-		if ((small * COORD_FIT) / U >= COORD_LEAST) return { cell: small, coordCell: (small * COORD_FIT) / COORD };
-	}
-	return { cell: whole(room / cols), coordCell: 0 };
-}
 
 /** Half the side of a territory square (the "square" highlight's is 18). */
 const TERRITORY = 14;

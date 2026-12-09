@@ -3341,5 +3341,122 @@ await scenario('Escape in the middle of dragging a crop (live preview)', { files
 	assert.equal(await text(page, 'N.md'), ONE.replace('(;SZ', 'view: A5-E9\n(;SZ'));
 });
 
+/* ------------------------------------------------------------------------- */
+/* Boards side by side: a block that holds several boards, each after a line of ---. */
+
+/** Run one of the plugin's commands, the nth board in focus first. */
+const command = (page, id, i = 0) =>
+	page.evaluate(([id, i]) => {
+		document.querySelectorAll('.kifu')[i].dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+		window.harness.app._commands.find((c) => c.id === id).callback();
+	}, [id, i]);
+/** Give the nth board (locked) the keyboard and step it back `n` moves. */
+const stepBack = async (page, i, n) => {
+	await page.evaluate((i) => document.querySelectorAll('.kifu')[i].focus(), i);
+	for (let k = 0; k < n; k++) await page.keyboard.press('ArrowLeft');
+	await sleep(100);
+};
+
+const ROW = '# N\n\n```kifu\n(;SZ[9];B[cc];W[gg];B[cg])\n---\n(;SZ[9];B[ee])\n```\n\nafter\n';
+for (const [name, boot] of [['drawn at once', {}], ['drawn a moment later', { asyncRender: true }]]) {
+	for (const last of ['editor', 'reading pane']) {
+		await scenario(`boards side by side in an editor and a reading pane: a write draws both rows again, and each pane's boards go on as they were [${name}, the ${last} used last]`, {
+			files: { 'N.md': ROW }, panes: [{ path: 'N.md', mode: 'source' }, { path: 'N.md', mode: 'preview' }], width: 1500, autosave: 100, ...boot,
+		}, async (page) => {
+			// the first board stepped back in both panes: a move in the editor, two in the reading pane
+			if (last === 'editor') {
+				await stepBack(page, 2, 2);
+				await stepBack(page, 0, 1);
+			} else {
+				await stepBack(page, 0, 1);
+				await stepBack(page, 2, 2);
+			}
+			assert.deepEqual(await stones(page, 0), { black: 1, white: 1 });
+			assert.deepEqual(await stones(page, 2), { black: 1, white: 0 });
+			// a move on the second board in the editor, written: both rows are drawn again
+			await toggleLock(page, 1);
+			await clickPoint(page, 1, 'ed');
+			await sleep(800);
+			assert.equal(await doc(page), ROW.replace('B[ee])', 'B[ee];W[ed])'));
+			assert.equal(await boardCount(page), 4);
+			assert.deepEqual(await stones(page, 0), { black: 1, white: 1 });
+			assert.deepEqual(await stones(page, 2), { black: 1, white: 0 });
+			assert.deepEqual(await stones(page, 3), { black: 1, white: 1 });
+			assert.deepEqual(await isEditing(page), [false, true, false, false]);
+			assert.deepEqual(await notices(page), []);
+		});
+	}
+}
+
+// Only the other pane's board has something to go on with. The editor's own first board is drawn
+// again too (in the same moment, or before the other pane's is) and stands on the same block:
+// it must not take that up.
+for (const [name, mode, boot] of [
+	['a reading pane, drawn at once', 'preview', {}],
+	['a reading pane, drawn a moment later', 'preview', { asyncRender: true }],
+	['a reading pane that follows only when the note is saved', 'preview', { lagReading: true }],
+	['a second editor', 'source', {}],
+	['a second editor, drawn a moment later', 'source', { asyncRender: true }],
+]) {
+	await scenario(`boards side by side in two panes, one stepped back in the other pane only: after a write from the editor it is still that pane's [${name}]`, {
+		files: { 'N.md': ROW }, panes: [{ path: 'N.md', mode: 'source' }, { path: 'N.md', mode }], width: 1500, autosave: 100, ...boot,
+	}, async (page) => {
+		await stepBack(page, 2, 2);
+		assert.deepEqual(await stones(page, 0), { black: 2, white: 1 });
+		assert.deepEqual(await stones(page, 2), { black: 1, white: 0 });
+		await toggleLock(page, 1);
+		await clickPoint(page, 1, 'ed');
+		await sleep(800);
+		assert.equal(await doc(page), ROW.replace('B[ee])', 'B[ee];W[ed])'));
+		assert.equal(await boardCount(page), 4);
+		assert.deepEqual(await stones(page, 0), { black: 2, white: 1 });
+		assert.deepEqual(await stones(page, 2), { black: 1, white: 0 });
+		assert.deepEqual(await stones(page, 3), { black: 1, white: 1 });
+		assert.deepEqual((await isEditing(page)).slice(0, 3), [false, true, false]);
+		assert.deepEqual(await notices(page), []);
+	});
+}
+
+await scenario('boards side by side in a reading pane: a board, and a copy, put beside one there', {
+	files: { 'N.md': ROW }, panes: [{ path: 'N.md', mode: 'preview' }], autosave: 100,
+}, async (page) => {
+	await sleep(200);
+	assert.equal(await page.locator('.kifu-row .kifu-cell .kifu-svg').count(), 2);
+	await stepBack(page, 0, 1);
+	await command(page, 'add-board-beside', 0);
+	await sleep(300);
+	assert.equal(await doc(page), ROW.replace('B[cg])\n', 'B[cg])\n---\nsize: 9\n'));
+	// (a reading pane has no lock: the new board is locked, as every board there is)
+	assert.deepEqual(await isEditing(page), [false, false, false]);
+	assert.deepEqual(await stones(page, 0), { black: 1, white: 1 });
+	await command(page, 'duplicate-board-beside', 2);
+	await sleep(300);
+	assert.equal(await doc(page), ROW.replace('B[cg])\n', 'B[cg])\n---\nsize: 9\n').replace('B[ee])\n', 'B[ee])\n---\n(;GM[1]FF[4]CA[UTF-8]SZ[9]AB[ee])\n'));
+	assert.equal(await boardCount(page), 4);
+	assert.deepEqual(await stones(page, 0), { black: 1, white: 1 });
+	await sleep(300);
+	assert.equal(await text(page, 'N.md'), await doc(page));
+	assert.deepEqual(await notices(page), []);
+});
+
+await scenario("boards beside one in an SGF file's own tab: there is no note to put them in, and a notice says so", {
+	files: { 'g.sgf': '(;GM[1]SZ[9];B[ee];W[cc])' }, panes: [], width: 1000, height: 900,
+}, async (page) => {
+	await page.evaluate(() => window.harness.app.workspace._openFile('g.sgf'));
+	await sleep(300);
+	for (const id of ['add-board-beside', 'duplicate-board-beside', 'duplicate-board', 'migrate-to-sgf']) {
+		await command(page, id, 0);
+		await sleep(100);
+	}
+	// (not "brought in from a link", which such a board also counts as, by its path)
+	assert.deepEqual(await notices(page), [
+		'Kifu: this board is not in a note, so nothing can be put beside it.',
+		'Kifu: this board is not in a note, so nothing can be put beside it.',
+		"Kifu: this board is not in a note, so a copy can't be put under it.",
+		'Kifu: this board already reads its game from an SGF file.',
+	]);
+	assert.equal(await text(page, 'g.sgf'), '(;GM[1]SZ[9];B[ee];W[cc])');
+});
+
 await browser.close();
 process.exit(report() ? 1 : 0);

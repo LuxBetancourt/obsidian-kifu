@@ -39,6 +39,64 @@ export function parseBlock(source: string): Block {
 	return { header, opts, rest, games: findGames(rest) };
 }
 
+/** A line between two boards of a block: three or more dashes, and nothing else. */
+const BETWEEN = /^[ \t]*-{3,}[ \t]*$/;
+
+/**
+ * The boards a block holds: one, or several side by side, each after a line of `---`.
+ * Such a line inside a game (in a comment, say) is part of the game, not a break between
+ * boards. The blank lines next to a `---` line go with it rather than with a board, so a
+ * board's text can be written anew without changing how the block is laid out. For each
+ * board, the index in `lines` (the block's lines) of its first line and of the line after
+ * its last.
+ */
+export function boardSpans(lines: string[]): [number, number][] {
+	// (nearly every block holds one board, and shows it at a glance)
+	if (!lines.some((l) => BETWEEN.test(l))) return [[0, lines.length]];
+	const spans: [number, number][] = [];
+	for (let first = 0; ; ) {
+		// the board ends at the first `---` line among its option lines, or else after its games
+		let end = -1;
+		let k = first;
+		for (; k < lines.length && !lines[k].trim().startsWith('('); k++) {
+			if (BETWEEN.test(lines[k])) {
+				end = k;
+				break;
+			}
+		}
+		if (end < 0 && k < lines.length) {
+			// (the games as parseBlock finds them in this board's text, were it alone)
+			const games = findGames(lines.slice(k).join('\n'));
+			let g = 0;
+			for (let j = k, at = 0; j < lines.length; at += lines[j].length + 1, j++) {
+				while (g < games.length && games[g][1] <= at) g++;
+				if ((g >= games.length || games[g][0] > at) && BETWEEN.test(lines[j])) {
+					end = j;
+					break;
+				}
+			}
+		}
+		if (end < 0) {
+			spans.push([first, lines.length]);
+			break;
+		}
+		spans.push([first, end]);
+		first = end + 1;
+	}
+	for (let i = 0; i < spans.length; i++) {
+		const s = spans[i];
+		if (i > 0) while (s[0] < s[1] && !lines[s[0]].trim()) s[0]++;
+		if (i < spans.length - 1) while (s[1] > s[0] && !lines[s[1] - 1].trim()) s[1]--;
+	}
+	return spans;
+}
+
+/** The text of each board of a block (see boardSpans). */
+export function splitBoards(text: string): string[] {
+	const lines = text.split('\n');
+	return boardSpans(lines).map(([a, b]) => lines.slice(a, b).join('\n'));
+}
+
 /**
  * Put a block body back together. Only the game is ours to change: whatever else
  * was written after the option lines (another game, a remark) is kept as it is.

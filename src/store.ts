@@ -2,7 +2,7 @@
 
 import { App, MarkdownView, Notice, TFile, normalizePath } from 'obsidian';
 import { BLOCK_LANG, HANDBACK } from './config';
-import { FoundBlock, LineRange, Located, Missing, Note, Place, alike, blockOn, bodyLines, follow, locate, normalize, readNote, reading, replaceBody } from './blocks';
+import { FoundBlock, LineRange, Located, Missing, Note, Place, alike, blockOn, bodyLines, bodyOn, follow, locate, normalize, readNote, reading, replaceBody } from './blocks';
 import type { Session, SessionView } from './session';
 import { findGames, isClosed } from './sgf';
 import { msg, t } from './i18n';
@@ -218,7 +218,7 @@ interface CodeMirrorish {
  * into view afterwards, as after typing, and a board that writes its block while the
  * cursor is somewhere below would pull the page away from itself every time it saves.
  */
-function replaceLines(view: MarkdownView, from: number, to: number, text: string): void {
+export function replaceLines(view: MarkdownView, from: number, to: number, text: string): void {
 	const cm = (view.editor as unknown as { cm?: CodeMirrorish }).cm;
 	const doc = cm?.state?.doc;
 	if (cm?.dispatch && doc?.line) {
@@ -287,7 +287,7 @@ export function evidence(app: App, path: string, v: SessionView, el: Element | n
 				note = read(editor.editor.getValue());
 				held?.set(editor, note);
 			}
-			return { note, ord: blockOn(note.blocks, body, range), editor };
+			return { note, ord: blockOn(note.blocks, body, range, v.part), editor };
 		}
 	}
 	// (the text and the lines come from one answer of the renderer, so they belong
@@ -295,7 +295,7 @@ export function evidence(app: App, path: string, v: SessionView, el: Element | n
 	const info = v.sectionInfo();
 	if (!info) return null;
 	const note = read(info.text);
-	return { note, ord: blockOn(note.blocks, body, info), editor: null };
+	return { note, ord: blockOn(note.blocks, body, info, v.part), editor: null };
 }
 
 /** The note as each pane that has it open for editing holds it this moment. (None: nobody is editing it.) */
@@ -342,13 +342,15 @@ export async function rewriteBlocks(app: App, file: TFile, fix: (body: string) =
 	return true;
 }
 
-/** The text of the one block a board stands on in an open editor; null when no editor can tell. */
-export function blockUnder(app: App, path: string, el: Element): string | null {
+/**
+ * The text of the one block a board stands on in an open editor (board number `part` of its
+ * block: see bodyOn); null when no editor can tell.
+ */
+export function blockUnder(app: App, path: string, el: Element, part = 0): string | null {
 	for (const view of editors(app, path)) {
 		const range = widgetLines(view, el);
 		if (!range) continue;
-		const under = read(view.editor.getValue()).blocks.filter((b) => b.open <= range.lineEnd && b.close >= range.lineStart);
-		return under.length === 1 ? under[0].body : null;
+		return bodyOn(read(view.editor.getValue()).blocks, range, part);
 	}
 	return null;
 }

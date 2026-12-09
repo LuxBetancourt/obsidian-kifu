@@ -49,15 +49,94 @@
    one more, their own rule being made stronger than Obsidian's) */
 body .kifu [hidden],
 body .kifu-panel [hidden],
+body .kifu-row-tools[hidden],
+body .kifu-row-tools [hidden],
 body .kifu button.kifu-btn[hidden],
-body .kifu-panel button.kifu-btn[hidden] {
+body .kifu-panel button.kifu-btn[hidden],
+body .kifu-row-tools button.kifu-btn[hidden] {
 	display: none;
+}
+
+/* the mouse is over the tools under a row with several unlocked boards: they are this board's (see .kifu-row-tools) */
+.kifu.is-pointed .kifu-frame {
+	outline: 2px solid var(--text-faint);
+	outline-offset: 3px;
 }
 
 /* reached with the Tab key (a mouse click does not show this) */
 .kifu.is-keyfocus .kifu-frame {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 3px;
+}
+
+/* ---------------------------------------------------- boards side by side */
+
+/* A block that holds several boards (between lines of ---) shows them in a row. Where there
+   is room each has its usual size; where there is not, they are drawn smaller alike, down to
+   the least they can be read at, and below that the last ones go on to the next line. Each
+   board tells its cell (boardview.ts, #rowSize): --kifu-most, its width at its usual size, and
+   --kifu-least, the least it can be read at, its lock's room included; --kifu-grow shares out
+   the room there is to spare in proportion to their sizes. */
+.kifu-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: flex-start;
+	/* as much room on the left as each board has on its right for its lock: the row stands in the middle */
+	padding-left: 30px;
+}
+
+.kifu-row.kifu-row-left {
+	justify-content: flex-start;
+	padding-left: 0;
+}
+
+.kifu-row.kifu-row-right {
+	justify-content: flex-end;
+	padding-left: 0;
+}
+
+.kifu-cell {
+	/* (without sizes, a message in place of a board: room for a few words) */
+	flex: var(--kifu-grow, 1) 1 var(--kifu-least, 10em);
+	min-width: 0;
+	max-width: var(--kifu-most, none);
+}
+
+/* in its cell a board stands in the middle, with its lock's room on its right only (LOCK_ROOM in boardview.ts) */
+.kifu-cell > .kifu,
+.kifu-cell > .kifu.kifu-left,
+.kifu-cell > .kifu.kifu-right {
+	align-items: center;
+	padding-left: 0;
+}
+
+/* An unlocked board's tools do not go in its cell, where they would be boxed up in the board's
+   width: they stand under the whole row, as they stand under a board alone (the same room left
+   and right, the same distance under the tallest board). Each unlocked board of the row has
+   its own there, and only those of the board in use are shown (boardview.ts, #toolsPlace and
+   oneStrip). They are outside any .kifu there, so the rules for what is in them name
+   .kifu-row-tools too. */
+.kifu-row-tools {
+	--kifu-font: var(--font-interface, sans-serif);
+	display: flex;
+	flex: none;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 100%;
+	/* (over the margin under the boards, and that margin under the tools instead) */
+	margin: -0.75em 0 0.75em;
+	/* the room for a lock on the right, as the row has on its left */
+	padding-right: 30px;
+}
+
+.kifu-row-left > .kifu-row-tools {
+	justify-content: flex-start;
+}
+
+.kifu-row-right > .kifu-row-tools {
+	justify-content: flex-end;
+	padding-left: 30px;
 }
 
 /* ------------------------------------------------------------- the board */
@@ -402,7 +481,8 @@ body .kifu-panel button.kifu-btn[hidden] {
 /* (body and button: more specific than Obsidian's own button rules, which on a
    tablet pad every button 20px on each side and leave no room for the icon) */
 body .kifu button.kifu-btn,
-body .kifu-panel button.kifu-btn {
+body .kifu-panel button.kifu-btn,
+body .kifu-row-tools button.kifu-btn {
 	appearance: none;
 	box-sizing: border-box;
 	display: inline-flex;
@@ -424,21 +504,24 @@ body .kifu-panel button.kifu-btn {
 }
 
 .kifu .kifu-btn:hover:not(:disabled),
-.kifu-panel .kifu-btn:hover:not(:disabled) {
+.kifu-panel .kifu-btn:hover:not(:disabled),
+.kifu-row-tools .kifu-btn:hover:not(:disabled) {
 	background: var(--background-modifier-hover);
 	color: var(--text-normal);
 }
 
 /* the tool in use: outlined, not coloured, to stay in keeping with the board */
 .kifu .kifu-btn.is-active,
-.kifu-panel .kifu-btn.is-active {
+.kifu-panel .kifu-btn.is-active,
+.kifu-row-tools .kifu-btn.is-active {
 	background: var(--background-modifier-hover);
 	box-shadow: inset 0 0 0 1.5px var(--text-muted);
 	color: var(--text-normal);
 }
 
 .kifu .kifu-btn:disabled,
-.kifu-panel .kifu-btn:disabled {
+.kifu-panel .kifu-btn:disabled,
+.kifu-row-tools .kifu-btn:disabled {
 	opacity: 0.3;
 	cursor: default;
 }
@@ -832,12 +915,14 @@ body .kifu-panel button.kifu-btn {
 }
 
 /* a choice shown as a character or two (a label series) */
-body .kifu button.kifu-btn.kifu-btn-text {
+body .kifu button.kifu-btn.kifu-btn-text,
+body .kifu-row-tools button.kifu-btn.kifu-btn-text {
 	font: 600 14px/1 var(--kifu-font);
 }
 
 /* a notch in the corner: this button has a palette */
-body .kifu button.kifu-btn.has-palette {
+body .kifu button.kifu-btn.has-palette,
+body .kifu-row-tools button.kifu-btn.has-palette {
 	position: relative;
 }
 
@@ -857,7 +942,8 @@ body .kifu button.kifu-btn.has-palette {
 	gap: 1px;
 }
 
-.kifu .kifu-label {
+.kifu .kifu-label,
+.kifu-row-tools .kifu-label {
 	box-sizing: border-box;
 	width: 3.4em;
 	height: 22px;
@@ -869,7 +955,8 @@ body .kifu button.kifu-btn.has-palette {
 
 @media (pointer: coarse) {
 	body .kifu button.kifu-btn,
-	body .kifu-panel button.kifu-btn {
+	body .kifu-panel button.kifu-btn,
+	body .kifu-row-tools button.kifu-btn {
 		width: 34px;
 		height: 34px;
 	}

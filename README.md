@@ -83,7 +83,7 @@ These are SGF's own markup (`TR` `SQ` `CR` `MA`, `LB`, `AR` `LN`, `SL` `DD`, `TB
 
 **One board's own look.** The **sliders** button under the lock (while a board is unlocked), or **Kifu** in the editor's right-click menu on a board (locked or not), lists what one board can have apart from the settings: coordinates, size, colors, alignment, the ring on the last move, comments under the board, how highlighted points and arrows look. Each shows the value in force; a choice writes the option line into the block (`coords: on`, `scale: 150%`…), and **As in the settings** takes the line out again. Each choice is one undo step. (An SGF file in a tab of its own has no block to write in, so it has no such button.)
 
-**Going on from where a game ends.** Click a board and run the command **Kifu: Duplicate board as starting position**: a copy of the board appears under it, holding the position at the end of its main line as setup stones (captured stones taken off, the same side to move), and none of the moves. It keeps the board's look, its option lines but for those about the game itself (`sgf:`, `game:`, `size:`, `move:`, `numbers:`, `problem:`). Moves only tried out on a locked board are not part of it; a board that reads an SGF file is copied as well, the copy holding its position itself. The copy is a board like any other: unlock it to go on from there. One undo takes it away.
+**Going on from where a game ends.** Click a board and run the command **Kifu: Duplicate board as starting position**: a copy of the board appears under it, holding the position at the end of its main line as setup stones (captured stones taken off, the same side to move), and none of the moves. It keeps the board's look, its option lines but for those about the game itself (`sgf:`, `game:`, `size:`, `move:`, `numbers:`, `problem:`). Moves only tried out on a locked board are not part of it; a board that reads an SGF file is copied as well, the copy holding its position itself. The copy is a board like any other: unlock it to go on from there. One undo takes it away. To have the copy beside the board instead, in the same block, run **Kifu: Duplicate board beside as starting position** (see [Boards side by side](#boards-side-by-side); under a board that has others beside it, the copy goes under the whole row).
 
 Two things worth knowing:
 
@@ -166,6 +166,29 @@ Use the crop tool, or a `view:` line:
 | `view: K10-T19` | exactly this rectangle |
 
 Board size comes from the SGF (`SZ[13]`, `SZ[19:13]`). For a new board use `size: 13` or `size: 13x9`, or change the default in the settings.
+
+## Boards side by side
+
+A block can hold more than one board: a line with nothing on it but `---` starts the next one, and the boards are shown in a row.
+
+````markdown
+```kifu
+(;GM[1]SZ[9];B[cc];W[gg];B[cg])
+---
+numbers: on
+(;GM[1]SZ[9];B[cc];W[gg];B[cg];W[gc];B[ge])
+---
+view: full
+size: 9
+```
+````
+
+- Each is a board like any other: its own option lines and its own game, its own lock. An edit is written into that board's own lines and nowhere else. Blank lines around a `---` change nothing.
+- Where the note is wide enough, each board has its usual size. Where it is not, they are all drawn smaller by the same measure, down to lines 14 pixels apart, where a move's number can still be read. Narrower than that, the last boards go on to the next line.
+- The row stands in the middle of the note, or where the first board's `align:` line (or the setting) says.
+- An unlocked board's tools are under the whole row. With several of its boards unlocked there is still one set of tools there: those of the board you clicked last. (A click next to a board, in the room beside it or on its caption, takes up its tools without putting anything on it.)
+- **Kifu: Add a board beside** puts an empty board after the board you clicked last, with that board's size and look, unlocked and ready to set up. **Kifu: Duplicate board beside as starting position** puts a copy there instead: the position at the end of the board's main line, as *Duplicate board as starting position* makes one under a board (see [Editing](#editing)). Right-click a board and the **Kifu** menu has all three, for that board. One undo takes the new board out again.
+- A `---` inside a game (in a comment, say) belongs to the game. Only a line of its own outside the game starts a board.
 
 ## Pointing at SGF files
 
@@ -364,7 +387,7 @@ While a board has the keyboard, what you type, paste or undo stays with the boar
 
 ## All options
 
-Option lines come first in the block, one per line, before any SGF.
+Option lines come first in the block, one per line, before any SGF. In a block that holds several boards (see [Boards side by side](#boards-side-by-side)), each board's option lines come first in its own part, after the `---`.
 
 | Option | Values | |
 | --- | --- | --- |
@@ -417,7 +440,7 @@ The drawing is plain SVG coloured by CSS variables, so a snippet can restyle it:
 
 ## Good to know
 
-- **Saving** changes only the lines between a block's two fences, and of those only the option lines and the one game the board shows: a second game or a remark you put in the block stays as it is. While the note is open in an editor the change goes through the editor, so the note's own undo takes it back.
+- **Saving** changes only the lines between a block's two fences (for a board with others beside it, only that board's own lines, between the lines of `---`), and of those only the option lines and the one game the board shows: a second game or a remark you put in the block stays as it is. While the note is open in an editor the change goes through the editor, so the note's own undo takes it back.
 - **Which block is whose.** A board knows its block by its place among the note's boards (the third of five, say) and by the block's exact text. As the note changes, that place is carried along one change at a time, the way an editor carries a cursor: text typed elsewhere, or boards added, removed and moved around, do not send an edit to the wrong lines. In an editor the board simply moves with its block. An edit is written only where place and exact text both still fit. If the block itself was changed or removed while an edit was waiting for it (by hand, by a sync, by the same board open in another pane), or the note was rearranged so thoroughly in one go that it is no longer certain which block is meant, nothing is written and a notice says so. An edit that was refused is gone, it does not wait for a later chance: the board goes back to what it was drawn from.
 - **Boards that read exactly the same** (a row of empty boards, say) are kept apart by their places. The one thing a note's text cannot show is which is which once identical blocks have traded places; an edit then goes to the block under the board that shows it. A board that was left unlocked or played out and then scrolled out of sight comes back the way you left it, with one exception: a board that has twins comes back locked if the note was edited by hand meanwhile, rather than risk unlocking the wrong one.
 - Where Obsidian does not tell a board which lines it stands on (an embedded note is the likely case), the board is found by its text, provided no other board of the note reads the same. Two that do cannot be told apart there: the edit is refused with a notice, and giving one of them a `caption:` line settles it. In the editor and the reading view this does not arise.

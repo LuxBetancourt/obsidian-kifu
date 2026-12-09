@@ -21,8 +21,8 @@ import {
 	requestUrl,
 } from 'obsidian';
 import { BLOCK_LANG, DEFAULT_SETTINGS, HANDBACK, KifuSettings, VIEW_TYPE } from './config';
-import { FoundBlock, Note, Place, addBlockUnder, alike, bodyLines, follow, linesUnder, normalize, reading, replaceBody, sameText, squash } from './blocks';
-import { duplicateBody } from './duplicate';
+import { FoundBlock, Note, Place, addBlockUnder, addBoardBeside, alike, bodyLines, fences, follow, linesBeside, linesUnder, normalize, reading, replaceBody, sameText, squash } from './blocks';
+import { duplicateBody, emptyBody, trimBlank } from './duplicate';
 import { Host, Session } from './session';
 import { problemApi, problemId, problemUrl, readProblem, sessionMessage } from './goproblems';
 import { Fetched, ImportError } from './importing';
@@ -32,9 +32,9 @@ import { BASES_VIEW, KifuBasesView } from './basesview';
 import { readSgfLink } from './sgflink';
 import { ServerTarget, readDgs, readFox, readGoQuest } from './servers';
 import { OgsKind, OgsTarget, ogsApi, ogsName, ogsPage, ogsTarget, readOgsGame, readOgsPuzzle } from './ogs';
-import { composeBlock, parseBlock, setOption } from './options';
+import { composeBlock, parseBlock, setOption, splitBoards } from './options';
 import { KifuSettingTab, sanitize } from './settings';
-import { Outcome, RETRY_WAITS, SaveHooks, Seen, blockUnder, editorTexts, editorsHold, evidence, loadGame, read, refreshGame, rewriteBlocks, saveSession } from './store';
+import { Outcome, RETRY_WAITS, SaveHooks, Seen, blockUnder, editorTexts, editorsHold, evidence, loadGame, read, refreshGame, replaceLines, rewriteBlocks, saveSession } from './store';
 import { LinkWorld, makeRetarget, relinkBody, rewriteComments, rewriteLinks, sgfRef } from './links';
 import { JosekiTarget, fetchJoseki, josekiApi, josekiTarget } from './josekipedia';
 import { SenseisTarget, senseisDiagramUrl, senseisPage, senseisTarget, senseisTitle, tidySenseisSgf } from './senseis';
@@ -99,6 +99,8 @@ export default class KifuPlugin extends Plugin implements Host {
 	#unloaded = false;
 	/** Boards that were given an existing session by their text, and have not yet shown that they stand on its block. */
 	#unsure = new WeakSet<BoardView>();
+	/** Boards of a row drawn again with the rest of it, that may go on with the session of their old drawing (see #heir). */
+	#heirs = new WeakSet<BoardView>();
 	#hooks: SaveHooks = {
 		elementOf: (v) => (v instanceof BoardView ? v.containerEl : null),
 		settled: (v) => v instanceof BoardView && !this.#unsure.has(v),
@@ -184,7 +186,17 @@ export default class KifuPlugin extends Plugin implements Host {
 		this.#command({
 			id: 'duplicate-board',
 			name: msg('Duplicate board as starting position'),
-			callback: () => void this.#duplicate(),
+			callback: () => void this.#addBoard('under'),
+		});
+		this.#command({
+			id: 'duplicate-board-beside',
+			name: msg('Duplicate board beside as starting position'),
+			callback: () => void this.#addBoard('beside'),
+		});
+		this.#command({
+			id: 'add-board-beside',
+			name: msg('Add a board beside'),
+			callback: () => void this.#addBoard('empty'),
 		});
 		this.#command({
 			id: 'show-tree',
@@ -680,18 +692,20 @@ export default class KifuPlugin extends Plugin implements Host {
 	}
 
 	/**
-	 * Put a copy of the focused board (the one the move tree panel follows) under it, starting
-	 * from the position at the end of its main line (see duplicate.ts), with its look. Written
+	 * Put a board in the note by the focused board (the one the move tree panel follows), or by
+	 * `board`. `under`: a copy of it in a block of its own under its block, and `beside`: a copy
+	 * beside it in its block, each starting from the position at the end of its main line (see
+	 * duplicate.ts) and with its look. `empty`: an empty board with its look, beside it. Written
 	 * the way the note is being edited, through its editor (one step to undo), or into the file
 	 * when no editor has the note open; only where the board's own block can be told for sure.
 	 */
-	async #duplicate(): Promise<void> {
-		const s = this.activeSession;
+	async #addBoard(how: 'under' | 'beside' | 'empty', board: Session | null = null): Promise<void> {
+		const s = board ?? this.activeSession;
 		if (!s) {
 			new Notice('Kifu: ' + t('no board is in focus. Click a board first, then run this command.'));
 			return;
 		}
-		const why = this.#cantDuplicate(s);
+		const why = this.#cantAdd(s, how);
 		if (why) {
 			new Notice('Kifu: ' + why);
 			return;
@@ -702,22 +716,29 @@ export default class KifuPlugin extends Plugin implements Host {
 			return;
 		}
 		if (file.extension.toLowerCase() !== 'md') {
-			new Notice('Kifu: ' + t("this board is not in a note, so a copy can't be put under it."));
+			new Notice('Kifu: ' + this.#notInNote(how));
 			return;
 		}
-		// Edits not written yet go into the block first: the copy's option lines are read from the
-		// block (its game comes from the board itself, edits and all).
+		// Edits not written yet go into the block first: the new board's option lines are read from
+		// the block (a copy's game comes from the board itself, edits and all).
 		if (s.dirtyTree || s.dirtyHeader) {
 			const out = await saveSession(this.app, s, this.#hooks);
 			if (out !== 'ok') {
-				new Notice('Kifu: ' + t("couldn't save this board, so it was not copied."));
+				new Notice('Kifu: ' + (how === 'empty' ? t("couldn't save this board, so no board was added beside it.") : t("couldn't save this board, so it was not copied.")));
 				return;
 			}
 		}
-		const copy = (body: string): string => duplicateBody(body, s.root, s.w, s.h);
+		const size: [number, number] | null = s.ready && !s.error ? [s.w, s.h] : null;
+		// (beside another board, a board's text has no blank lines at either end: those go with the `---` line)
+		const made = (body: string): string =>
+			how === 'under' ? duplicateBody(body, s.root, s.w, s.h) : trimBlank(how === 'beside' ? duplicateBody(body, s.root, s.w, s.h) : emptyBody(body, size, this.settings.boardSize));
+		// (an empty board is there to be set up: it arrives unlocked, see #renderBoard)
+		const unlock = (block: FoundBlock, body: string): void => {
+			if (how === 'empty') this.#unlockNew = { path: s.notePath, text: normalize(body), until: Date.now() + UNLOCK_NEW, part: (block.row?.index ?? 0) + 1, count: (block.row?.count ?? 1) + 1 };
+		};
 		try {
-			// (the editor of the pane the board was used in, where the copy is to be brought into sight;
-			// the note may be open in another pane too)
+			// (the editor of the pane the board was used in, where a copy under it is to be brought
+			// into sight; the note may be open in another pane too)
 			const pane = this.#leafOf(s)?.view;
 			const view = pane instanceof MarkdownView && pane.file?.path === s.notePath ? pane : this.#editorFor(s.notePath);
 			if (view) {
@@ -728,23 +749,39 @@ export default class KifuPlugin extends Plugin implements Host {
 					return;
 				}
 				const { block } = found;
-				const editor = view.editor;
-				const lines = linesUnder(note.lines[block.open], block, copy(block.body));
-				editor.replaceRange('\n' + lines.join('\n'), { line: block.close, ch: editor.getLine(block.close).length });
-				// The page stays where it was unless the copy went in out of sight (below the bottom
-				// of the pane, where nothing would seem to have happened): then as little as brings
-				// it into sight, the whole of it, or its top when it is taller than the pane. (The
-				// range is given from its end to its start: CodeMirror keeps a range's head in sight.
-				// And this is the last scroll asked for, so it is the one done: not replaceRange's own,
-				// to the cursor, which may be anywhere.)
-				editor.scrollIntoView({ from: { line: block.close + lines.length, ch: 0 }, to: { line: block.close + 2, ch: 0 } });
+				const body = made(block.body);
+				if (how === 'under') {
+					const [open, close] = fences(block);
+					const editor = view.editor;
+					const lines = linesUnder(note.lines[open], block, body);
+					editor.replaceRange('\n' + lines.join('\n'), { line: close, ch: editor.getLine(close).length });
+					// The page stays where it was unless the copy went in out of sight (below the bottom
+					// of the pane, where nothing would seem to have happened): then as little as brings
+					// it into sight, the whole of it, or its top when it is taller than the pane. (The
+					// range is given from its end to its start: CodeMirror keeps a range's head in sight.
+					// And this is the last scroll asked for, so it is the one done: not replaceRange's own,
+					// to the cursor, which may be anywhere.)
+					editor.scrollIntoView({ from: { line: close + lines.length, ch: 0 }, to: { line: close + 2, ch: 0 } });
+				} else {
+					unlock(block, body);
+					// (beside the board, which is in sight: the page stays where it is)
+					replaceLines(view, block.close, block.close, linesBeside(block, body).join('\n') + '\n');
+					this.#placedBeside(s.notePath, note, read(view.editor.getValue()), found.ord);
+				}
 			} else {
 				let changed = false;
 				await this.app.vault.process(file, (data) => {
-					const found = this.#ourBlock(read(data), s);
+					const before = read(data);
+					const found = this.#ourBlock(before, s);
 					if (!found) return data;
 					changed = true;
-					return addBlockUnder(data, found.block, copy(found.block.body));
+					const body = made(found.block.body);
+					if (how === 'under') return addBlockUnder(data, found.block, body);
+					unlock(found.block, body);
+					const after = addBoardBeside(data, found.block, body);
+					// (said before the note is written: a pane may draw the row again as soon as it is)
+					this.#placedBeside(s.notePath, before, read(after), found.ord);
+					return after;
 				});
 				if (!changed) {
 					new Notice('Kifu: ' + t("couldn't tell which block this board is. Open its note, then retry."));
@@ -752,26 +789,61 @@ export default class KifuPlugin extends Plugin implements Host {
 				}
 			}
 		} catch (e) {
-			new Notice('Kifu: ' + t('the note could not be changed, so no copy was made.'));
-			console.error('Kifu: duplicate', e);
+			new Notice('Kifu: ' + (how === 'empty' ? t('the note could not be changed, so no board was added.') : t('the note could not be changed, so no copy was made.')));
+			console.error('Kifu: add a board', e);
 		}
 	}
 
-	/** Why the focused board can not be copied under itself (null when it can). */
-	#cantDuplicate(s: Session): string | null {
+	/**
+	 * A board was put beside board `ord` of the note, which read `before` and reads `after` now.
+	 * The new lines went in among that board's own (between its text and the line after it), so
+	 * where its block stands can not be followed through the change (see follow), nor always
+	 * where the next is (an empty board has no lines of its own to be followed by). What was
+	 * done says where every block is: the boards up to this one where they were, the new one
+	 * after it, and every board after that one further on. That is where the sessions are told
+	 * their blocks are. (The boards of the row are drawn again, and go on with their sessions:
+	 * see #heir.)
+	 */
+	#placedBeside(path: string, before: Note, after: Note, ord: number): void {
+		const total = after.blocks.length;
+		// (only what was done, as it was meant: one board more, and each other reading as it did)
+		if (total !== before.blocks.length + 1) return;
+		const same = (k: number): boolean => normalize(after.blocks[k > ord ? k + 1 : k].body) === normalize(before.blocks[k].body);
+		if (!before.blocks.every((_, k) => same(k))) return;
+		for (const o of this.#sessions) {
+			if (o.notePath !== path || !o.place || o.known === null) continue;
+			// (where its block stood a moment ago)
+			const at = follow(read(o.known), o.place, before);
+			if (!at) continue;
+			// (a change of ours that leaves each block where it was or moves it on: a place that was certain before it is as certain after)
+			if (o.witnessed !== null && sameText(o.witnessed, before.text)) o.witnessed = after.text;
+			o.place = { ord: at.ord > ord ? at.ord + 1 : at.ord, total };
+			o.known = after.text;
+		}
+	}
+
+	/** Why no board can be put by this one (null when one can). */
+	#cantAdd(s: Session, how: 'under' | 'beside' | 'empty'): string | null {
 		if (s.gone) return t('this board is no longer in its note.');
+		// (an SGF file in a tab of its own, first: it counts as brought in from a link as well, by its path)
+		if (s.fileView) return this.#notInNote(how);
 		if (s.link) return t('this board was brought in from a link, so it is not part of a note.');
-		if (s.fileView) return t("this board is not in a note, so a copy can't be put under it.");
-		if (!s.ready || s.error) return t('this board has no game to copy yet.');
+		if (how !== 'empty' && (!s.ready || s.error)) return t('this board has no game to copy yet.');
 		if (s.fixed) return s.fixed;
 		return null;
+	}
+
+	#notInNote(how: 'under' | 'beside' | 'empty'): string {
+		return how === 'under' ? t("this board is not in a note, so a copy can't be put under it.") : t('this board is not in a note, so nothing can be put beside it.');
 	}
 
 	/** Why the focused board can not be moved to a file ('' reason, or null when it can). */
 	#cantMigrate(s: Session): string | null {
 		if (s.gone) return t('this board is no longer in its note.');
+		// (an SGF file in a tab of its own, first: it counts as brought in from a link as well, by its path)
+		if (s.fileView) return t('this board already reads its game from an SGF file.');
 		if (s.link) return t('this board was brought in from a link, so it is not part of a note.');
-		if (s.fileView || s.fileRef) return t('this board already reads its game from an SGF file.');
+		if (s.fileRef) return t('this board already reads its game from an SGF file.');
 		if (!s.ready || s.error) return t('this board has no game to move yet.');
 		if (s.fixed) return s.fixed;
 		return null;
@@ -852,6 +924,14 @@ export default class KifuPlugin extends Plugin implements Host {
 		// (and that board's own look: coordinates, size, colors…)
 		const looks = board && !board.cantEdit && !board.fileView ? board : null;
 		if (problem) entries.push({ title: t('Problem board'), flat: t('Kifu problem board'), ...problem });
+		// (and boards to put by that board: as the commands do for the board in focus)
+		if (looks) {
+			entries.push(
+				{ title: t('Add a board beside'), flat: t('Add a Kifu board beside'), run: () => void this.#addBoard('empty', looks) },
+				{ title: t('Duplicate board beside as starting position'), flat: t('Duplicate Kifu board beside as starting position'), run: () => void this.#addBoard('beside', looks) },
+				{ title: t('Duplicate board as starting position'), flat: t('Duplicate Kifu board as starting position'), run: () => void this.#addBoard('under', looks) },
+			);
+		}
 		const fill = (i: MenuItem, e: Entry, title: string): void => {
 			i.setTitle(title).onClick(e.run);
 			if (e.checked !== undefined) i.setChecked(e.checked);
@@ -1020,22 +1100,60 @@ export default class KifuPlugin extends Plugin implements Host {
 		if (this.#unloaded) return;
 		this.#watch();
 		const text = normalize(source);
-		const view = new BoardView(el, this, ctx, text);
+		const boards = splitBoards(text);
+		if (boards.length === 1) {
+			await this.#renderBoard(el, ctx, text, null);
+			return;
+		}
+		// Several boards side by side (see boardSpans), each a board of its own in a cell of the row
+		const row = el.createDiv({ cls: 'kifu-row' });
+		const cells = boards.map(() => row.createDiv({ cls: 'kifu-cell' }));
+		await Promise.all(boards.map((b, part) => this.#renderBoard(cells[part], ctx, normalize(b), { part, count: boards.length })));
+	}
+
+	/** One board of a block: the block's only one (`row` null), or one of several side by side. */
+	async #renderBoard(el: HTMLElement, ctx: MarkdownPostProcessorContext, text: string, row: { part: number; count: number } | null): Promise<void> {
+		const path = ctx.sourcePath;
+		const view = new BoardView(el, this, ctx, text, row);
 		ctx.addChild(view);
-		const known = this.#sessionFor(ctx.sourcePath, text);
-		const s = known ?? this.#newSession(ctx.sourcePath, text);
-		view.attach(s);
-		// A board a command just put in the note: it arrives unlocked, ready to set up.
-		// (Only the first drawing of it; a reading pane beside the editor draws it too.)
+		// A board a command just put in the note: it arrives unlocked, ready to set up. (Only the
+		// first drawing of it; a reading pane beside the editor draws it too.) One put beside
+		// another is known by where it is in its row too, and never takes up another's session: a
+		// board beside an empty one reads the same as an empty one.
 		const fresh = this.#unlockNew;
-		if (!known && fresh && fresh.path === ctx.sourcePath && fresh.text === text && Date.now() < fresh.until) {
+		const added =
+			fresh !== null &&
+			fresh.path === path &&
+			fresh.text === text &&
+			Date.now() < fresh.until &&
+			(fresh.part === undefined || (row?.part === fresh.part && row.count === fresh.count));
+		// (Beside other boards, only the session that has just written this text is taken up here.
+		// One that waits for its board is found once the board is on the page and knows its pane,
+		// see #heir: where the note is open in two panes, the same row is drawn again in both.)
+		const known = added && fresh.part !== undefined ? null : this.#sessionFor(path, text, !row);
+		const s = known ?? this.#newSession(path, text);
+		view.attach(s);
+		if (!known && added) {
 			this.#unlockNew = null;
 			this.toggleLock(s);
+			// (beside other boards it is drawn again whenever one of them changes, and goes on with
+			// this session then only if the session knows where its block is: unlocked, it has
+			// something to go on with, though it has not been used yet)
+			if (row) this.#learnSoon(s, view);
 		}
 		if (known) {
 			// The text fits; whether this is that session's block is another matter (a block
 			// further down may read the same). The board has to show where it stands.
 			this.#unsure.add(view);
+			this.#confirmSoon(view, FRAMES);
+		} else if (row && !added) {
+			// A row is drawn again whenever one of its boards changes, and so are those that did
+			// not: each of those goes on with its session (where it was in its game, unlocked or
+			// not, its undo), once its old drawing has left the page and it can tell where it
+			// stands (see #heir). Until then it has a new one, as any new board has.
+			this.#heirs.add(view);
+			this.#unsure.add(view);
+			this.#keepKeyboard(path, text);
 			this.#confirmSoon(view, FRAMES);
 		}
 		// (once this round of drawing is over, see whether the session's other boards still belong)
@@ -1043,8 +1161,11 @@ export default class KifuPlugin extends Plugin implements Host {
 		if (!s.ready && !s.error) await this.#loadFile(s);
 	}
 
-	/** The empty board a command just inserted, to be unlocked when it is drawn: its note and text, and until when. */
-	#unlockNew: { path: string; text: string; until: number } | null = null;
+	/**
+	 * The empty board a command just put in, to be unlocked when it is drawn: its note and text,
+	 * until when, and for one put beside another, where it is in its row (number `part` of `count`).
+	 */
+	#unlockNew: { path: string; text: string; until: number; part?: number; count?: number } | null = null;
 
 	#newSession(path: string, text: string): Session {
 		const s = new Session(this, path, text);
@@ -1080,9 +1201,9 @@ export default class KifuPlugin extends Plugin implements Host {
 	 * kinds, and they are what lets a board keep its state when it is drawn again: the
 	 * session that has just written this text, and one that was left behind by a board
 	 * of this text when it left the page. The text alone settles nothing, though; see
-	 * #confirm.
+	 * #confirm. (`waiting` false: only the first kind.)
 	 */
-	#sessionFor(path: string, text: string): Session | null {
+	#sessionFor(path: string, text: string, waiting = true): Session | null {
 		const now = Date.now();
 		const loose = squash(text);
 		let hit: Session | null = null;
@@ -1095,7 +1216,7 @@ export default class KifuPlugin extends Plugin implements Host {
 				hit = s;
 			}
 		}
-		if (!hit) {
+		if (!hit && waiting) {
 			const left = this.#sessions.filter((s) => s.notePath === path && !s.gone && this.#waits(s, text));
 			if (left.length) hit = left.reduce((a, b) => (b.stamp > a.stamp ? b : a));
 		}
@@ -1149,6 +1270,32 @@ export default class KifuPlugin extends Plugin implements Host {
 	}
 
 	/**
+	 * A board beside others is about to be drawn again from `text`, because another of its row
+	 * changed. Its old drawing is still on the page at this moment: if that has the keyboard, its
+	 * session notes it, and the board that goes on with the session takes the keyboard back (see
+	 * BoardView.attach), as the board that was written does (see refocus in store.ts).
+	 */
+	#keepKeyboard(path: string, text: string): void {
+		for (const s of this.#sessions) {
+			if (s.notePath !== path || s.gone || s.refocus || !alike(s.body, text)) continue;
+			for (const v of s.views) {
+				const f = v.focusState();
+				if (f) s.refocus = { pane: f.pane, label: f.label, until: Date.now() + HANDBACK };
+			}
+		}
+	}
+
+	/** Learn where a new board's block is as soon as the board is on the page and can say (see #learn). */
+	#learnSoon(s: Session, view: BoardView): void {
+		const step = (left: number): void => {
+			if (this.#unloaded || view.session !== s || s.place || s.gone) return;
+			if (view.connected()) this.#learn(s, view);
+			if (!s.place && left > 0) (view.containerEl.ownerDocument.defaultView ?? window).requestAnimationFrame(() => step(left - 1));
+		};
+		queueMicrotask(() => step(FRAMES));
+	}
+
+	/**
 	 * Settle whether a board that was given a session by its text keeps it. `last`: now or
 	 * never (the board is about to be used, or has had its time to appear).
 	 */
@@ -1156,6 +1303,20 @@ export default class KifuPlugin extends Plugin implements Host {
 		const s = view.session;
 		if (!s || !this.#unsure.has(view)) return;
 		const seen = evidence(this.app, s.notePath, view, view.containerEl, view.source);
+		if (this.#heirs.has(view)) {
+			// (a board of a row drawn again with the rest of it: see #renderBoard)
+			if ((!seen || seen.ord === null) && !last) return;
+			const heir = seen && seen.ord !== null && seen.ord >= 0 ? this.#heir(view, seen) : null;
+			// One whose board was in another pane is that pane's board's to go on with, if that
+			// pane draws its row again too (two panes on one note do it in the same moment): that
+			// board first. Left over at the last try, its pane has gone (the note was moved to
+			// another tab, say), and it is this board's.
+			if (heir && !heir.here && !last) return;
+			this.#heirs.delete(view);
+			this.#unsure.delete(view);
+			if (heir) this.#take(view, heir.session);
+			return;
+		}
 		let fits = this.#fits(view, s, seen);
 		if (fits === null) {
 			if (!last) return;
@@ -1169,6 +1330,45 @@ export default class KifuPlugin extends Plugin implements Host {
 			this.#rehome(view, seen);
 			return;
 		}
+		if (s === this.#dormant) {
+			this.#dormant = null;
+			this.activeSession = s;
+			this.#syncPanels();
+		}
+	}
+
+	/**
+	 * The session a board of a row that was drawn again goes on with: one whose board read the
+	 * same and has left the page (the old drawing of this one), and whose block is the one this
+	 * board stands on. Where the note is open in two panes, each has its own board and session:
+	 * of two such, the one whose board was in this board's pane (`here` says whether it was).
+	 */
+	#heir(view: BoardView, seen: Seen): { session: Session; here: boolean } | null {
+		const from = view.session;
+		const pane = view.pane();
+		let best: Session | null = null;
+		let mine = false;
+		for (const o of this.#sessions) {
+			if (o === from || o.notePath !== from?.notePath || o.gone || !o.place || !alike(o.body, view.source)) continue;
+			const boards = Array.from(o.views).filter((v): v is BoardView => v instanceof BoardView);
+			// (a board of it that is still on the page is not being drawn again: this is another)
+			if (boards.some((v) => v.connected()) || this.#fits(view, o, seen) !== true) continue;
+			// (its old board may still be with it, off the page, or gone from it: then the session says where it was)
+			const here = boards.some((v) => v.lastPane() === pane) || o.lastPane === pane;
+			if (!best || (here && !mine) || (here === mine && o.stamp > best.stamp)) {
+				best = o;
+				mine = here;
+			}
+		}
+		return best && { session: best, here: mine };
+	}
+
+	/** Give a board the session that turned out to be its own, in place of the one it had. */
+	#take(view: BoardView, s: Session): void {
+		const from = view.session;
+		view.attach(s);
+		s.stamp = Date.now();
+		if (from && from !== s && from.views.size === 0) this.sessionReleased(from);
 		if (s === this.#dormant) {
 			this.#dormant = null;
 			this.activeSession = s;
@@ -1200,14 +1400,7 @@ export default class KifuPlugin extends Plugin implements Host {
 					!Array.from(o.views).some((v) => v instanceof BoardView && v.pane() === pane && v.connected()),
 			);
 			if (other) {
-				view.attach(other);
-				other.stamp = now;
-				if (from && from.views.size === 0) this.sessionReleased(from);
-				if (other === this.#dormant) {
-					this.#dormant = null;
-					this.activeSession = other;
-					this.#syncPanels();
-				}
+				this.#take(view, other);
 				return other;
 			}
 		}
@@ -1246,7 +1439,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			if (reading(read(info.text).blocks, s.body).length > 0) return true;
 		} else {
 			// (no word from the renderer; an editor may still know which block the board stands on)
-			const under = blockUnder(this.app, s.notePath, view.containerEl);
+			const under = blockUnder(this.app, s.notePath, view.containerEl, view.part);
 			if (under !== null) {
 				if (!alike(under, s.body)) return true;
 			} else if (view.connected()) {
@@ -1724,8 +1917,11 @@ export default class KifuPlugin extends Plugin implements Host {
 		const pending = this.#timers.get(s);
 		if (pending) window.clearTimeout(pending.id);
 		const fire = (): void => {
-			// (not while a press on one of its boards is held: let it end first)
-			if (!now && Array.from(s.views).some((v) => v instanceof BoardView && v.pressed)) {
+			// (not while a press on one of its boards is held: let it end first. Nor one on
+			// another board of its note: a board beside it is drawn again with it, and a press
+			// would lose the board under it.)
+			const held = (o: Session): boolean => Array.from(o.views).some((v) => v instanceof BoardView && v.pressed);
+			if (!now && (held(s) || this.#sessions.some((o) => o !== s && o.notePath === s.notePath && held(o)))) {
 				this.#timers.set(s, { id: window.setTimeout(fire, PRESS_WAIT) });
 				return;
 			}

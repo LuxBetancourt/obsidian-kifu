@@ -93,6 +93,8 @@ export interface Host {
 export interface SessionView {
 	/** The block text this board was drawn from. */
 	readonly source: string;
+	/** Which of the boards of its block this is (0 unless the block holds several side by side). */
+	readonly part: number;
 	connected(): boolean;
 	/**
 	 * The note as the renderer that drew this board has it, and the lines of the
@@ -295,6 +297,11 @@ export class Session {
 	views = new Set<SessionView>();
 	/** The one that was used most recently. */
 	lastView: SessionView | null = null;
+	/**
+	 * The pane the last board to leave was in (see BoardView.lastPane): where the note is open
+	 * in two panes, which of them a board drawn again in one goes on from (see #heir in main.ts).
+	 */
+	lastPane: unknown = null;
 	/**
 	 * Where our block stands among the note's blocks (null: not known), and the note's
 	 * whole text that this is true of. Both come from a board on screen or from our own

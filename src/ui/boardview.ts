@@ -2,12 +2,12 @@
 
 import { Component, MarkdownPostProcessorContext, MarkdownRenderChild, Menu } from 'obsidian';
 import type KifuPlugin from '../main';
-import { BASE_CELL } from '../config';
+import { BASE_CELL, HANDBACK } from '../config';
 import { Rect, parseBool, parseScale } from '../options';
 import type { Area, Line, Model, Session, SessionView, Shape, Tool } from '../session';
 import { isArea, isLine, isShape } from '../session';
 import { BLACK, WHITE, getMove } from '../sgf';
-import { ARROW_STYLES, BoardSvg, HIGHLIGHTS, MarkGhost, fitCell } from './boardsvg';
+import { ARROW_STYLES, BoardSvg, HIGHLIGHTS, MarkGhost, fitCell, roomFor } from './boardsvg';
 import { addLookItems } from './lookmenu';
 import { clear, el, icon, iconButton, renderComment, setIcon, textButton } from './dom';
 import { fromShown, orientModel, shownColor } from '../orient';
@@ -168,6 +168,40 @@ const PAINT_TOOLS = new Set<Tool>(['black', 'white', 'TR', 'SQ', 'CR', 'MA', 'la
  */
 const stretches = (t: Tool): boolean => isLine(t) || (isArea(t) && t !== 'territory');
 
+/**
+ * A board beside others in its block (see boardSpans) is drawn smaller to keep beside them,
+ * but no smaller than lines this many pixels apart: below that its numbers can not be read,
+ * and it goes on to the next line instead (see .kifu-cell in styles.css).
+ */
+const ROW_LEAST = 14;
+/** As in styles.css: the room on the right of a board for its lock, and the padding of its sheet of paper. */
+const LOCK_ROOM = 30;
+const PAPER_PAD = 12;
+
+/**
+ * Under a row of boards there is one strip of tools, however many of its boards are unlocked:
+ * the tools of the board in use, which is the one pressed, given the keyboard or unlocked
+ * last (see #toolsForward). Each unlocked board has its own tools all the while (see
+ * #toolsPlace); a session's turn says whose are shown, and stays with it when its row is
+ * drawn again.
+ */
+const toolsTurn = new WeakMap<Session, number>();
+let turn = 0;
+/** What puts away the palette of the tools held in an element under a row. */
+const putAway = new WeakMap<HTMLElement, () => void>();
+
+/** Show the tools last asked for of those held under a row, and put the others away. */
+function oneStrip(row: Element | null): void {
+	if (!row) return;
+	const hosts = Array.from(row.querySelectorAll<HTMLElement>(':scope > .kifu-row-tools'));
+	const shown = hosts.reduce<HTMLElement | null>((a, h) => (a && Number(a.dataset.turn) >= Number(h.dataset.turn) ? a : h), null);
+	for (const h of hosts) {
+		if (h.hidden === (h !== shown)) continue;
+		h.hidden = h !== shown;
+		if (h.hidden) putAway.get(h)?.();
+	}
+}
+
 /** Events that stay inside a board (see the constructor). */
 const CONTAINED = [
 	'keydown',
@@ -211,6 +245,10 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	session: Session | null = null;
 	/** The block text this board was drawn from. (An SGF file's own tab puts the file's new name in it when the file is renamed.) */
 	source: string;
+	/** Which board of its block this is: 0, unless the block holds several side by side. */
+	readonly part: number;
+	/** Is it beside others (in a .kifu-cell of a .kifu-row)? */
+	readonly #inRow: boolean;
 	#plugin: KifuPlugin;
 	#ctx: MarkdownPostProcessorContext;
 	#root: HTMLElement;
@@ -262,11 +300,14 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	#keyFocus = false;
 	#onChange = (): void => this.#render();
 
-	constructor(containerEl: HTMLElement, plugin: KifuPlugin, ctx: MarkdownPostProcessorContext, source: string) {
+	/** `row`: for a board of a block that holds several side by side, which it is and how many there are. */
+	constructor(containerEl: HTMLElement, plugin: KifuPlugin, ctx: MarkdownPostProcessorContext, source: string, row: { part: number; count: number } | null = null) {
 		super(containerEl);
 		this.#plugin = plugin;
 		this.#ctx = ctx;
 		this.source = source;
+		this.part = row?.part ?? 0;
+		this.#inRow = (row?.count ?? 1) > 1;
 
 		const root = (this.#root = el(containerEl, 'div', 'kifu'));
 		root.tabIndex = 0;
@@ -277,66 +318,9 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		this.#cap = el(root, 'div', 'kifu-cap');
 
 		const svgEl = this.#board.el;
-		// Keep the press to ourselves: no text selection, and in Live Preview the
-		// editor ignores a mouse press whose default has been prevented. That goes for
-		// the label box too, so a press there is acted on here.
-		root.addEventListener('mousedown', (ev) => {
-			this.#setKeyFocus(false);
-			ev.preventDefault();
-			const field = this.#labelInput;
-			if (field && ev.target === field) {
-				field.focus({ preventScroll: true });
-				field.select();
-			} else if (root.ownerDocument.activeElement !== root) {
-				root.focus({ preventScroll: true });
-			}
-		});
-		// A click that reaches Obsidian with its default prevented is one Obsidian leaves
-		// alone (inside a callout, an unclaimed click would open the callout for editing).
-		root.addEventListener('click', (ev) => ev.preventDefault());
-		// What is typed or pasted while the board or its label box has the keyboard is
-		// meant for the board. In Live Preview the board sits inside the editor's own
-		// element, so none of it may travel on to the editor.
-		for (const type of CONTAINED) root.addEventListener(type, (ev) => ev.stopPropagation());
-		// The lock and its buttons are made the moment they could be seen or reached: the
-		// pointer comes over the board, it gets the keyboard, or it is pressed. (While
-		// editing, and on a touch screen where nothing hovers, #render makes them.)
-		root.addEventListener('pointerenter', () => this.#ensureCtl());
-		// Let go anywhere, even off the board. Listened for on the document only while a
-		// press lasts: a note full of boards must not leave hundreds of listeners there.
-		const release = (): void => {
-			this.#pressed = false;
-			const doc = root.ownerDocument;
-			doc.removeEventListener('pointerup', release, true);
-			doc.removeEventListener('pointercancel', release, true);
-		};
-		root.addEventListener('pointerdown', () => {
-			this.#ensureCtl();
-			this.#activate();
-			if (this.session && this.readOnlyPane()) this.#plugin.lockIfOnlyRead(this.session);
-			if (!this.#pressed) {
-				this.#pressed = true;
-				const doc = root.ownerDocument;
-				doc.addEventListener('pointerup', release, true);
-				doc.addEventListener('pointercancel', release, true);
-			}
-			// (a press is work going on: the write waits for a pause after it)
-			if (this.session) this.#plugin.stillBusy(this.session);
-		});
+		this.#own(root);
 		// (taken off the page in the middle of a press: nothing is left listening)
-		this.register(release);
-		root.addEventListener('contextmenu', () => {
-			if (this.session) this.#plugin.menuOn(this.session);
-		});
-		root.addEventListener('focusin', () => {
-			this.#ensureCtl();
-			this.#activate();
-		});
-		root.addEventListener('focusout', () => this.#setKeyFocus(false));
-		root.addEventListener('keyup', (ev) => {
-			if (ev.key === 'Tab' && ev.target === root) this.#setKeyFocus(true);
-		});
-		root.addEventListener('keydown', (ev) => this.#onKey(ev));
+		this.register(this.#release);
 		svgEl.addEventListener('click', (ev) => this.#onClick(ev));
 		svgEl.addEventListener('dblclick', () => {
 			// (a double tap that the browser reports as a double click too was dealt with already)
@@ -376,6 +360,77 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		});
 	}
 
+	/**
+	 * What happens in `target` is the board's: its root, and for a board beside others the
+	 * element that holds its tools, which is not inside the root (see #toolsPlace).
+	 */
+	#own(target: HTMLElement): void {
+		const root = this.#root;
+		// Keep the press to ourselves: no text selection, and in Live Preview the
+		// editor ignores a mouse press whose default has been prevented. That goes for
+		// the label box too, so a press there is acted on here.
+		target.addEventListener('mousedown', (ev) => {
+			this.#setKeyFocus(false);
+			ev.preventDefault();
+			const field = this.#labelInput;
+			if (field && ev.target === field) {
+				field.focus({ preventScroll: true });
+				field.select();
+			} else if (root.ownerDocument.activeElement !== root) {
+				root.focus({ preventScroll: true });
+			}
+		});
+		// A click that reaches Obsidian with its default prevented is one Obsidian leaves
+		// alone (inside a callout, an unclaimed click would open the callout for editing).
+		target.addEventListener('click', (ev) => ev.preventDefault());
+		// What is typed or pasted while the board or its label box has the keyboard is
+		// meant for the board. In Live Preview the board sits inside the editor's own
+		// element, so none of it may travel on to the editor.
+		for (const type of CONTAINED) target.addEventListener(type, (ev) => ev.stopPropagation());
+		// The lock and its buttons are made the moment they could be seen or reached: the
+		// pointer comes over the board, it gets the keyboard, or it is pressed. (While
+		// editing, and on a touch screen where nothing hovers, #render makes them.)
+		target.addEventListener('pointerenter', () => this.#ensureCtl());
+		target.addEventListener('pointerdown', () => {
+			this.#ensureCtl();
+			this.#activate();
+			this.#toolsForward();
+			if (this.session && this.readOnlyPane()) this.#plugin.lockIfOnlyRead(this.session);
+			if (!this.#pressed) {
+				this.#pressed = true;
+				const doc = root.ownerDocument;
+				doc.addEventListener('pointerup', this.#release, true);
+				doc.addEventListener('pointercancel', this.#release, true);
+			}
+			// (a press is work going on: the write waits for a pause after it)
+			if (this.session) this.#plugin.stillBusy(this.session);
+		});
+		target.addEventListener('contextmenu', () => {
+			if (this.session) this.#plugin.menuOn(this.session);
+		});
+		target.addEventListener('focusin', () => {
+			this.#ensureCtl();
+			this.#activate();
+			if (!this.#handingBack) this.#toolsForward();
+		});
+		target.addEventListener('focusout', () => this.#setKeyFocus(false));
+		target.addEventListener('keyup', (ev) => {
+			if (ev.key === 'Tab' && ev.target === root) this.#setKeyFocus(true);
+		});
+		target.addEventListener('keydown', (ev) => this.#onKey(ev));
+	}
+
+	/**
+	 * Let go anywhere, even off the board. Listened for on the document only while a
+	 * press lasts: a note full of boards must not leave hundreds of listeners there.
+	 */
+	#release = (): void => {
+		this.#pressed = false;
+		const doc = this.#root.ownerDocument;
+		doc.removeEventListener('pointerup', this.#release, true);
+		doc.removeEventListener('pointercancel', this.#release, true);
+	};
+
 	/* ------------------------------------------------------------ SessionView */
 
 	connected(): boolean {
@@ -412,10 +467,17 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		return this.#root.closest('.workspace-leaf') ?? this.#root.ownerDocument;
 	}
 
+	/** The pane this board was last seen in, if it was ever seen on the page (asked once it has left it). */
+	lastPane(): unknown {
+		if (this.#root.isConnected) this.#lastPane = this.pane();
+		return this.#lastPane;
+	}
+	#lastPane: unknown = null;
+
 	focusState(): { pane: unknown; label: boolean } | null {
 		const root = this.#root;
 		const active = root.ownerDocument.activeElement;
-		if (!root.isConnected || !active || !root.contains(active)) return null;
+		if (!root.isConnected || !active || !(root.contains(active) || this.#tools?.contains(active))) return null;
 		return { pane: this.pane(), label: active === this.#labelInput };
 	}
 
@@ -458,12 +520,15 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 				// (the label box is in the labels' palette: up again, with the keyboard in it)
 				if (want.label && s.edit && s.tool === 'label' && this.#paletteFor !== 'label') this.#openPalette(s, 'label', false, false);
 				const input = want.label ? this.#labelInput : null;
+				// (the keyboard given back is not the board taken up: under a row, the tools shown stay the ones that were)
+				this.#handingBack = true;
 				if (input) {
 					input.focus({ preventScroll: true });
 					input.setSelectionRange(input.value.length, input.value.length);
 				} else {
 					root.focus({ preventScroll: true });
 				}
+				this.#handingBack = false;
 			};
 			// (the editor puts the new drawing on the page after this, in the same step)
 			queueMicrotask(take);
@@ -507,6 +572,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		const s = this.session;
 		if (!s) return;
 		s.off(this.#onChange);
+		s.lastPane = this.lastPane();
 		s.views.delete(this);
 		if (s.lastView === this) s.lastView = null;
 		this.session = null;
@@ -514,6 +580,15 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 
 	onunload(): void {
 		const s = this.session;
+		// A board beside others is drawn again whenever one of them is written. Should it have
+		// the keyboard then (an editor may unload it while its drawing is still on the page, as
+		// here, or only after: see #keepKeyboard in main.ts), its session notes that, and the
+		// board that goes on with the session takes the keyboard back (see attach), as the
+		// board that was written does (see refocus in store.ts).
+		if (s && this.#inRow && !s.refocus) {
+			const f = this.focusState();
+			if (f) s.refocus = { pane: f.pane, label: f.label, until: Date.now() + HANDBACK };
+		}
 		this.#closePalette();
 		this.#detach();
 		if (s) this.#plugin.sessionReleased(s);
@@ -522,8 +597,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	/** The plugin is being switched off: stay on the page as a picture, but do nothing any more. */
 	freeze(): void {
 		this.#detach();
-		this.#tools?.remove();
-		this.#tools = null;
+		this.#dropTools();
 		this.#ctl?.el.remove();
 		this.#ctl = null;
 		this.#board.setGhost(-1, -1, 0);
@@ -650,8 +724,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		this.#frame.hidden = text !== null;
 		if (text !== null) {
 			this.#cap.hidden = true;
-			this.#tools?.remove();
-			this.#tools = null;
+			this.#dropTools();
 		}
 	}
 
@@ -664,6 +737,8 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			root.className = 'kifu';
 			// (while a file is being read there is nothing to say yet: stay blank)
 			this.#message(s.error ? `Kifu: ${s.error}` : '');
+			// (beside other boards, a message takes the room a message takes)
+			if (this.#inRow) this.#rowSize(null);
 			return;
 		}
 		this.#message(null);
@@ -686,7 +761,8 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			(editing && s.tool === 'crop' ? ' is-crop' : '') +
 			(editing && (PAINT_TOOLS.has(s.tool) || stretches(s.tool)) ? ' is-drawing' : '') +
 			(touch ? ' kifu-touch' : '') +
-			(this.#keyFocus ? ' is-keyfocus' : '');
+			(this.#keyFocus ? ' is-keyfocus' : '') +
+			(this.#pointed ? ' is-pointed' : '');
 
 		// (a randomized board is drawn turned and recoloured; the session itself knows nothing of it)
 		const o = s.orientation;
@@ -694,13 +770,29 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// "scale: fit" (a card in a base): as large as the space allows, with lines, outlines
 		// and coordinates as on a board of the usual size (coordinates no larger than fit
 		// between the lines, though, and none too small to read: see fitCell)
+		const cols = m.view.x1 - m.view.x0 + 1;
+		// (beside other boards: what its cell in the row is told, see #rowSize)
+		const pad = LOCK_ROOM + (style === 'paper' ? PAPER_PAD : 0);
 		if (/^fit$/i.test(s.opts.scale ?? '')) {
 			const lineCell = Math.max(6, Math.round(BASE_CELL * set.scale));
+			if (this.#inRow) this.#rowSize({ most: 0, least: Math.ceil(roomFor(Math.min(lineCell, ROW_LEAST), cols, lineCell, coords)), pad });
 			const { cell, coordCell } = this.#fitCell(m, coords, lineCell);
 			this.#look = { cell, coords: coordCell > 0, lineCell, coordCell, highlight, arrows };
+		} else if (this.#inRow) {
+			// Beside other boards: at its usual size where the row has room for that, and drawn
+			// smaller to fit where it has not, with lines and coordinates as at its usual size
+			// (as "scale: fit" draws a board), down to where it would no longer be read.
+			this.#rowSize({
+				most: Math.ceil(roomFor(usual, cols, usual, coords)),
+				least: Math.ceil(roomFor(Math.min(usual, ROW_LEAST), cols, usual, coords)),
+				pad,
+			});
+			const { cell, coordCell } = this.#rowCell(cols, coords, usual, style === 'paper');
+			this.#look = cell >= usual ? { cell: usual, coords, highlight, arrows } : { cell, coords: coordCell > 0, lineCell: usual, coordCell, highlight, arrows };
 		} else {
 			this.#look = { cell: usual, coords, highlight, arrows };
 		}
+		if (this.#inRow && this.part === 0) this.#alignRow(align);
 		this.#board.draw(m, this.#look);
 		this.#hover = '';
 
@@ -716,8 +808,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			if (this.#tools) {
 				this.#closePalette();
 				this.#palette = null;
-				this.#tools.remove();
-				this.#tools = null;
+				this.#dropTools();
 			}
 		}
 
@@ -735,8 +826,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		else if (this.#tools) {
 			this.#closePalette();
 			this.#palette = null;
-			this.#tools.remove();
-			this.#tools = null;
+			this.#dropTools();
 		}
 	}
 
@@ -785,6 +875,65 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// (not laid out yet: the usual size, until the observer says how wide it is)
 		if (!(room > 0)) return { cell: lineCell, coordCell: coords ? lineCell : 0 };
 		return fitCell(room, m.view.x1 - m.view.x0 + 1, lineCell, coords);
+	}
+
+	/** The sizes last given to the cell of a board beside others (see #rowSize). */
+	#rowKey = '';
+
+	/**
+	 * Tell the cell of a board beside others (see .kifu-cell in styles.css) how wide the board
+	 * is at its usual size (`most`; 0: as wide as there is room for) and the least it can be
+	 * read at (`least`), both with `pad`, the room around the board itself (its lock's, its
+	 * sheet's margin). Null: it shows a message, not a board. (Only when they change: each is a
+	 * change of style.)
+	 */
+	#rowSize(sizes: { most: number; least: number; pad: number } | null): void {
+		const key = sizes ? `${sizes.most} ${sizes.least} ${sizes.pad}` : '';
+		if (key === this.#rowKey) return;
+		this.#rowKey = key;
+		const cell = this.containerEl.style;
+		if (!sizes) {
+			for (const v of ['--kifu-most', '--kifu-least', '--kifu-grow']) cell.removeProperty(v);
+			return;
+		}
+		cell.setProperty('--kifu-least', `${sizes.least + sizes.pad}px`);
+		// The room to spare goes to the boards in proportion to the boards themselves: boards of
+		// one size of line spacing keep it the same as each other, whatever their sizes in lines.
+		cell.setProperty('--kifu-grow', String(sizes.most || sizes.least));
+		if (sizes.most) cell.setProperty('--kifu-most', `${sizes.most + sizes.pad}px`);
+		else cell.removeProperty('--kifu-most');
+	}
+
+	#rowObserver: ResizeObserver | null = null;
+	/** The width a board beside others has in its row (inside its root's padding), once laid out; 0 before. */
+	#rowWidth = 0;
+
+	/** The cell of a board beside others: its usual one where it has the room for that, else the one that fills the room it has (see fitCell). */
+	#rowCell(cols: number, coords: boolean, usual: number, paper: boolean): { cell: number; coordCell: number } {
+		if (!this.#rowObserver) {
+			// (the width comes with the observer's word: no drawing has to wait for the page to be laid out)
+			this.#rowObserver = new ResizeObserver((entries) => {
+				const width = entries[entries.length - 1]?.contentRect.width ?? 0;
+				if (this.#root.isConnected) this.#lastPane = this.pane();
+				if (width > 0 && Math.abs(width - this.#rowWidth) >= 0.5) {
+					this.#rowWidth = width;
+					this.#render();
+				}
+			});
+			this.#rowObserver.observe(this.#root);
+			this.register(() => this.#rowObserver?.disconnect());
+		}
+		const room = this.#rowWidth - (paper ? PAPER_PAD : 0);
+		// (not laid out yet: the usual size, until the observer says how wide it is)
+		if (!(room > 0) || room >= roomFor(usual, cols, usual, coords)) return { cell: usual, coordCell: coords ? usual : 0 };
+		return fitCell(room, cols, usual, coords);
+	}
+
+	/** The first board of a row says where the row stands: where it would stand alone (see .kifu-row in styles.css). */
+	#alignRow(align: string): void {
+		const row = this.containerEl.parentElement;
+		row?.classList.toggle('kifu-row-left', align === 'left');
+		row?.classList.toggle('kifu-row-right', align === 'right');
 	}
 
 	#renderCaption(m: Model): void {
@@ -841,8 +990,71 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		cap.hidden = !cap.firstChild;
 	}
 
+	/** Is the keyboard being given back to this board after its block was written (see attach)? */
+	#handingBack = false;
+
+	/** Is the mouse over this board's tools under a row where several boards are unlocked? (The board is marked: see .is-pointed in styles.css.) */
+	#pointed = false;
+
+	#setPointed(on: boolean): void {
+		this.#pointed = on;
+		this.#root.classList.toggle('is-pointed', on);
+	}
+
+	/** For a board beside others: what holds its tools, under the whole row (see #toolsPlace). */
+	#toolsHost: HTMLElement | null = null;
+
+	/**
+	 * Where the tools go: under the board, in its root. A board beside others has no room for
+	 * them there (they would be boxed up in the width of its cell), so they stand under the whole
+	 * row, as they stand under a board alone (see .kifu-row-tools in styles.css). Each unlocked
+	 * board of the row has its own there, and one board's are shown at a time (see oneStrip).
+	 * What happens in them is the board's all the same (see #own).
+	 */
+	#toolsPlace(s: Session): HTMLElement {
+		const row = this.#inRow ? this.containerEl.parentElement : null;
+		if (!row) return this.#root;
+		const host = (this.#toolsHost = el(row, 'div', 'kifu-row-tools'));
+		// (a board nobody has used yet, one a command put in unlocked: the latest)
+		if (!toolsTurn.has(s)) toolsTurn.set(s, ++turn);
+		host.dataset.turn = String(toolsTurn.get(s));
+		putAway.set(host, () => this.#closePalette());
+		this.#own(host);
+		// Where several boards of the row are unlocked, the mouse over the tools shows which
+		// board they are for (see .is-pointed in styles.css)
+		host.addEventListener('pointerenter', () => this.#setPointed(row.querySelectorAll(':scope > .kifu-row-tools').length > 1));
+		host.addEventListener('pointerleave', () => this.#setPointed(false));
+		oneStrip(row);
+		return host;
+	}
+
+	/**
+	 * This board of a row is the one in use: its tools are the ones shown under the row, now
+	 * if it is unlocked, or once it is.
+	 */
+	#toolsForward(): void {
+		const s = this.session;
+		if (!this.#inRow || !s) return;
+		toolsTurn.set(s, ++turn);
+		const host = this.#toolsHost;
+		if (!host) return;
+		host.dataset.turn = String(turn);
+		oneStrip(host.parentElement);
+	}
+
+	/** Take the tools away, and what held them under a row (where another board's then show). */
+	#dropTools(): void {
+		this.#tools?.remove();
+		this.#tools = null;
+		const row = this.#toolsHost?.parentElement ?? null;
+		this.#toolsHost?.remove();
+		this.#toolsHost = null;
+		this.#setPointed(false);
+		oneStrip(row);
+	}
+
 	#buildTools(s: Session): void {
-		const bar = (this.#tools = el(this.#root, 'div', 'kifu-tools'));
+		const bar = (this.#tools = el(this.#toolsPlace(s), 'div', 'kifu-tools'));
 		this.#toolBtns.clear();
 		this.#keyed = [];
 		let group = el(bar, 'div', 'kifu-group');

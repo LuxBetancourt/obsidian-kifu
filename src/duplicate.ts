@@ -58,3 +58,19 @@ export function duplicateBody(body: string, root: SgfNode, w: number, h: number)
 	for (const key of GAME_LINES) header = setOption(header, key, null);
 	return composeBlock(header, '', startingPosition(root, w, h), null);
 }
+
+/**
+ * The body of an empty board to go beside a block's (the command "Add a board beside"): the
+ * block's option lines, but for those about the game, so that it looks the same; and a board of
+ * the same size, `size` (w × h; null: the block's own `size:` line, if it has one, says it), with
+ * a `size:` line where that is not `usual`, the size a board has without one.
+ */
+export function emptyBody(body: string, size: [number, number] | null, usual: number): string {
+	let header = parseBlock(body).header;
+	for (const key of GAME_LINES) if (key !== 'size' || size) header = setOption(header, key, null);
+	if (size && (size[0] !== usual || size[1] !== usual)) header = setOption(header, 'size', size[0] === size[1] ? String(size[0]) : `${size[0]}x${size[1]}`);
+	return composeBlock(header, '', null, null);
+}
+
+/** A board's text without the blank lines at its start and end (which, beside another board, go with the `---` line: see boardSpans). */
+export const trimBlank = (body: string): string => body.replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '').replace(/^[ \t]+$/, '');

@@ -9,8 +9,13 @@
  * established, we stop rather than guess.
  */
 
+import { boardSpans } from './options';
+
 export interface FoundBlock {
-	/** Line of the opening fence and of the closing fence. */
+	/**
+	 * The line before the text and the line after it: the opening fence and the closing
+	 * fence. (For a board beside others in its block, see `row`: the lines around its own text.)
+	 */
 	open: number;
 	close: number;
 	/** What goes in front of each body line: indentation, or "> " inside a callout. */
@@ -18,7 +23,16 @@ export interface FoundBlock {
 	body: string;
 	/** `body` with its white space removed, worked out the first time it is asked for (see reading). */
 	loose?: string;
+	/**
+	 * Set when the block holds several boards side by side (see boardSpans): then this is one
+	 * of them, number `index` of `count`, and `start` and `end` are the block's own fences.
+	 * Each board is found as a block of its own, and counts as one in a Place.
+	 */
+	row?: { start: number; end: number; index: number; count: number };
 }
+
+/** The lines of the fences around the block that `b` is (or that holds the board `b` is). */
+export const fences = (b: FoundBlock): [number, number] => (b.row ? [b.row.start, b.row.end] : [b.open, b.close]);
 
 export interface LineRange {
 	lineStart: number;
@@ -133,7 +147,14 @@ export function findBlocks(lines: string[], lang: string): FoundBlock[] {
 		}
 		if (info.toLowerCase() === lang) {
 			const body = lines.slice(i + 1, close).map((l) => stripPrefix(l, prefix));
-			out.push({ open: i, close, prefix, body: body.join('\n') });
+			const spans = boardSpans(body);
+			if (spans.length === 1) out.push({ open: i, close, prefix, body: body.join('\n') });
+			else {
+				// boards side by side: each between the lines around its own text
+				spans.forEach(([a, b], index) =>
+					out.push({ open: i + a, close: i + 1 + b, prefix, body: body.slice(a, b).join('\n'), row: { start: i, end: close, index, count: spans.length } }),
+				);
+			}
 		}
 		i = close + 1;
 	}
@@ -200,15 +221,29 @@ export function follow(was: Note, place: Place, now: Note): Place | null {
 	const b = was.blocks[place.ord] as FoundBlock | undefined;
 	if (!b || was.blocks.length !== place.total) return null;
 	if (was.text === now.text) return place;
-	const lineOf = (head: boolean): number => {
-		const [pre, post] = shared(was.lines, now.lines, head);
-		if (b.close < pre) return b.open;
-		if (b.open >= was.lines.length - post) return b.open + now.lines.length - was.lines.length;
-		return -1;
+	// (where the lines first to last of `was` are in `now`, by the first: -1 if the change touched them)
+	const moved = (first: number, last: number): number => {
+		const lineOf = (head: boolean): number => {
+			const [pre, post] = shared(was.lines, now.lines, head);
+			if (last < pre) return first;
+			if (first >= was.lines.length - post) return first + now.lines.length - was.lines.length;
+			return -1;
+		};
+		const at = lineOf(true);
+		return at >= 0 && lineOf(false) === at ? at : -1;
 	};
-	const open = lineOf(true);
-	if (open < 0 || lineOf(false) !== open) return null;
-	const ord = now.blocks.findIndex((x) => x.open === open);
+	const open = moved(b.open, b.close);
+	let ord = open < 0 ? -1 : now.blocks.findIndex((x) => x.open === open);
+	// A board beside others shares the lines around its text with them (a --- between two,
+	// with no blank line by it, is the line after one and the line before the next). A change
+	// next to it, a board put in before it or one taken out, may be seen as touching those
+	// lines; its own then say where it is. (Only where boards side by side are concerned,
+	// before the change or after it: a block alone keeps to its fences.)
+	if (ord < 0 && b.close - b.open > 1) {
+		const first = moved(b.open + 1, b.close - 1);
+		const k = first < 0 ? -1 : now.blocks.findIndex((x) => x.open + 1 === first && x.close > first);
+		if (k >= 0 && (b.row || now.blocks[k].row)) ord = k;
+	}
 	const n = now.blocks[ord] as FoundBlock | undefined;
 	// (the same lines, read the same way; if not, what surrounds them has changed their meaning)
 	if (!n || n.close - n.open !== b.close - b.open || n.body !== b.body) return null;
@@ -244,17 +279,19 @@ export function reading(blocks: FoundBlock[], body: string): number[] {
 
 /**
  * Which block does a board stand on, when its renderer puts it on the lines `range`
- * and it was drawn from `body`? The block's number; -1 if no block on those lines
+ * and it was drawn from `body`, as board number `part` of its block (0 unless the block
+ * holds several side by side)? The block's number; -1 if no block on those lines
  * reads that (the drawing is out of date); null if several there do (a callout that
  * holds look-alikes: there is no telling them apart from here).
  */
-export function blockOn(blocks: FoundBlock[], body: string, range: LineRange): number | null {
+export function blockOn(blocks: FoundBlock[], body: string, range: LineRange, part = 0): number | null {
 	const want = squash(body);
 	let hit = -1;
 	for (let i = 0; i < blocks.length; i++) {
 		const b = blocks[i];
+		const [open, close] = fences(b);
 		// (a section is at least as big as the block in it; an editor may only name one of its lines)
-		if (b.open > range.lineEnd || b.close < range.lineStart || looseOf(b) !== want) continue;
+		if (open > range.lineEnd || close < range.lineStart || (b.row?.index ?? 0) !== part || looseOf(b) !== want) continue;
 		if (hit >= 0) return null;
 		hit = i;
 	}
@@ -286,6 +323,20 @@ export function locate(blocks: FoundBlock[], body: string, place: Place | null, 
 	return { block: b, ord: hits[0] };
 }
 
+/**
+ * The text of the one block that board number `part` of its block stands on, when its
+ * renderer puts it on the lines `range` (as blockOn, but going by where the board is alone,
+ * not by what it reads); null when no block is there for it, or several are (a callout that
+ * holds more than one block).
+ */
+export function bodyOn(blocks: FoundBlock[], range: LineRange, part = 0): string | null {
+	const under = blocks.filter((b) => {
+		const [open, close] = fences(b);
+		return open <= range.lineEnd && close >= range.lineStart && (b.row?.index ?? 0) === part;
+	});
+	return under.length === 1 ? under[0].body : null;
+}
+
 /** The lines to put between the fences of `block` for a new body. */
 export function bodyLines(block: FoundBlock, body: string): string[] {
 	if (!body) return [];
@@ -297,9 +348,10 @@ export function bodyLines(block: FoundBlock, body: string): string[] {
 }
 
 /**
- * The lines of a new block of the same language as `block`, holding `body`, to go under it: a
- * blank line, then the block, in the same quote or list item and with the same fence. `openLine`
- * is the line of `block`'s opening fence.
+ * The lines of a new block of the same language as `block`, holding `body`, to go under it
+ * (under the whole block, for a board beside others): a blank line, then the block, in the
+ * same quote or list item and with the same fence. `openLine` is the line of the opening
+ * fence of `block`'s block.
  */
 export function linesUnder(openLine: string, block: FoundBlock, body: string): string[] {
 	const m = FENCE.exec(openLine.replace(/\r$/, ''));
@@ -316,12 +368,33 @@ export function linesUnder(openLine: string, block: FoundBlock, body: string): s
  */
 export function addBlockUnder(text: string, block: FoundBlock, body: string): string {
 	const raw = text.split('\n');
-	const eol = raw[block.open].endsWith('\r') ? '\r\n' : '\n';
+	const [open, close] = fences(block);
+	const eol = raw[open].endsWith('\r') ? '\r\n' : '\n';
 	// (at the end of the closing fence's line, before its line break: a note that ends there still ends with a fence)
 	let at = 0;
-	for (let i = 0; i < block.close; i++) at += raw[i].length + 1;
-	at += raw[block.close].replace(/\r$/, '').length;
-	return text.slice(0, at) + eol + linesUnder(raw[block.open], block, body).join(eol) + text.slice(at);
+	for (let i = 0; i < close; i++) at += raw[i].length + 1;
+	at += raw[close].replace(/\r$/, '').length;
+	return text.slice(0, at) + eol + linesUnder(raw[open], block, body).join(eol) + text.slice(at);
+}
+
+/**
+ * The lines that put a new board holding `body` beside the board `block`, in its block: a
+ * line of `---`, then the board. They go in before `block.close`, the line after the board.
+ */
+export function linesBeside(block: FoundBlock, body: string): string[] {
+	return [block.prefix + '---', ...bodyLines(block, body)];
+}
+
+/**
+ * The text of a whole note with a new board holding `body` put beside `block` (found in the
+ * lines of this very text), as linesBeside lays it out. Every other line comes back byte for
+ * byte, and the new lines end the way the note's do.
+ */
+export function addBoardBeside(text: string, block: FoundBlock, body: string): string {
+	const raw = text.split('\n');
+	const cr = raw[block.open].endsWith('\r') ? '\r' : '';
+	raw.splice(block.close, 0, ...linesBeside(block, body).map((l) => l + cr));
+	return raw.join('\n');
 }
 
 /**
