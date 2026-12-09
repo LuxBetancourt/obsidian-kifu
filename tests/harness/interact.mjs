@@ -3444,7 +3444,7 @@ await scenario("boards beside one in an SGF file's own tab: there is no note to 
 }, async (page) => {
 	await page.evaluate(() => window.harness.app.workspace._openFile('g.sgf'));
 	await sleep(300);
-	for (const id of ['add-board-beside', 'duplicate-board-beside', 'duplicate-board', 'migrate-to-sgf']) {
+	for (const id of ['add-board-beside', 'duplicate-board-beside', 'duplicate-board', 'migrate-to-sgf', 'combine-board-above', 'combine-board-below']) {
 		await command(page, id, 0);
 		await sleep(100);
 	}
@@ -3454,8 +3454,19 @@ await scenario("boards beside one in an SGF file's own tab: there is no note to 
 		'Kifu: this board is not in a note, so nothing can be put beside it.',
 		"Kifu: this board is not in a note, so a copy can't be put under it.",
 		'Kifu: this board already reads its game from an SGF file.',
+		'Kifu: this board is not in a note, so there is no board to combine it with.',
+		'Kifu: this board is not in a note, so there is no board to combine it with.',
 	]);
 	assert.equal(await text(page, 'g.sgf'), '(;GM[1]SZ[9];B[ee];W[cc])');
+	// and, unlocked, no button for it beside the board
+	await toggleLock(page, 0);
+	assert.equal(await page.locator('.kifu-tools').isVisible(), true);
+	assert.equal(await page.locator('.kifu-ctl .kifu-btn[aria-label="Add a board beside"]').isVisible(), false);
+	// a flip needs no note: the file itself is rewritten
+	await command(page, 'flip-board-horizontally', 0);
+	await sleep(900);
+	assert.equal(await text(page, 'g.sgf'), '(;GM[1]SZ[9];B[ee];W[gc])');
+	assert.equal((await notices(page)).length, 6);
 });
 
 await browser.close();

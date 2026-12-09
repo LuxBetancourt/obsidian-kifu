@@ -229,6 +229,7 @@ interface Ctl {
 	problem: HTMLButtonElement;
 	random: HTMLButtonElement;
 	options: HTMLButtonElement;
+	beside: HTMLButtonElement;
 }
 
 /** Is this a touch screen, with nothing to hover? (Asked once: the screen does not change.) */
@@ -655,7 +656,12 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// (and the look of this board apart from the settings: coordinates, size, colors…)
 		const options = iconButton(ctl, 'options', t("This board's own look: coordinates, size, colors…"), () => this.#lookMenu(options));
 		options.hidden = true;
-		return (this.#ctl = { el: ctl, lock, back, forward, solution, play, reset, problem, random, options });
+		// (and a board beside this one: an empty one, at once; the right-click menu has the copy)
+		const beside = iconButton(ctl, 'beside', t('Add a board beside'), () => {
+			if (this.session) this.#plugin.addBeside(this.session);
+		});
+		beside.hidden = true;
+		return (this.#ctl = { el: ctl, lock, back, forward, solution, play, reset, problem, random, options, beside });
 	}
 
 	/** The menu of this board's own look, under its button. */
@@ -711,6 +717,8 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		c.problem.setAttribute('aria-pressed', String(s.problem));
 		c.random.hidden = !editing || s.fileView;
 		c.options.hidden = !editing || s.fileView;
+		// (an SGF file in a tab of its own is in no note: there is no block to put another board in)
+		c.beside.hidden = !editing || s.fileView;
 		c.random.classList.toggle('is-active', s.randomized);
 		c.random.setAttribute('aria-pressed', String(s.randomized));
 	}

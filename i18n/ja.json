@@ -377,5 +377,20 @@
 	"What's new in Kifu {version}": "Kifu {version} の新機能",
 	"The animation could not be loaded.": "アニメーションを読み込めませんでした。",
 	"Don't show this after updates": "アップデート後に表示しない",
-	"Close": "閉じる"
+	"Close": "閉じる",
+	"Combine with the board above": "上の碁盤と結合",
+	"Combine with the board below": "下の碁盤と結合",
+	"Combine with the Kifu board above": "上のKifu碁盤と結合",
+	"Combine with the Kifu board below": "下のKifu碁盤と結合",
+	"Flip board horizontally": "碁盤を左右反転",
+	"Flip board vertically": "碁盤を上下反転",
+	"Rotate board clockwise": "碁盤を時計回りに回転",
+	"Rotate board counterclockwise": "碁盤を反時計回りに回転",
+	"this board is not in a note, so there is no board to combine it with.": "この碁盤はノート内にないため、結合できる碁盤がありません。",
+	"there is no board above this one to combine it with.": "この碁盤の上には結合できる碁盤がありません。",
+	"there is no board below this one to combine it with.": "この碁盤の下には結合できる碁盤がありません。",
+	"there is text between this board and the one above it, so they were not combined.": "この碁盤と上の碁盤の間に文章があるため、結合しませんでした。",
+	"there is text between this board and the one below it, so they were not combined.": "この碁盤と下の碁盤の間に文章があるため、結合しませんでした。",
+	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "二つの碁盤が同じ引用やリストの中にないか、フェンスの書き方が異なるため、結合しませんでした。",
+	"the note could not be changed, so the boards were not combined.": "ノートを変更できなかったため、碁盤を結合しませんでした。"
 }

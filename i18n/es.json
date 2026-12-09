@@ -377,5 +377,20 @@
 	"What's new in Kifu {version}": "Novedades de Kifu {version}",
 	"The animation could not be loaded.": "No se pudo cargar la animación.",
 	"Don't show this after updates": "No mostrar esto tras las actualizaciones",
-	"Close": "Cerrar"
+	"Close": "Cerrar",
+	"Combine with the board above": "Combinar con el tablero de arriba",
+	"Combine with the board below": "Combinar con el tablero de abajo",
+	"Combine with the Kifu board above": "Combinar con el tablero Kifu de arriba",
+	"Combine with the Kifu board below": "Combinar con el tablero Kifu de abajo",
+	"Flip board horizontally": "Voltear el tablero horizontalmente",
+	"Flip board vertically": "Voltear el tablero verticalmente",
+	"Rotate board clockwise": "Girar el tablero en sentido horario",
+	"Rotate board counterclockwise": "Girar el tablero en sentido antihorario",
+	"this board is not in a note, so there is no board to combine it with.": "este tablero no está en una nota, así que no hay ningún tablero con el que combinarlo.",
+	"there is no board above this one to combine it with.": "no hay ningún tablero encima de este con el que combinarlo.",
+	"there is no board below this one to combine it with.": "no hay ningún tablero debajo de este con el que combinarlo.",
+	"there is text between this board and the one above it, so they were not combined.": "hay texto entre este tablero y el de arriba, así que no se combinaron.",
+	"there is text between this board and the one below it, so they were not combined.": "hay texto entre este tablero y el de abajo, así que no se combinaron.",
+	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "los dos tableros no están en la misma cita o lista, o sus bloques no están delimitados igual, así que no se combinaron.",
+	"the note could not be changed, so the boards were not combined.": "no se pudo modificar la nota, así que no se combinaron los tableros."
 }

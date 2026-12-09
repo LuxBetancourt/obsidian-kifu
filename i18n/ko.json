@@ -377,5 +377,20 @@
 	"What's new in Kifu {version}": "Kifu {version}의 새로운 기능",
 	"The animation could not be loaded.": "애니메이션을 불러올 수 없습니다.",
 	"Don't show this after updates": "업데이트 후 이 창 표시하지 않기",
-	"Close": "닫기"
+	"Close": "닫기",
+	"Combine with the board above": "위 바둑판과 합치기",
+	"Combine with the board below": "아래 바둑판과 합치기",
+	"Combine with the Kifu board above": "위 Kifu 바둑판과 합치기",
+	"Combine with the Kifu board below": "아래 Kifu 바둑판과 합치기",
+	"Flip board horizontally": "바둑판 좌우로 뒤집기",
+	"Flip board vertically": "바둑판 상하로 뒤집기",
+	"Rotate board clockwise": "바둑판 시계 방향으로 돌리기",
+	"Rotate board counterclockwise": "바둑판 반시계 방향으로 돌리기",
+	"this board is not in a note, so there is no board to combine it with.": "이 바둑판은 노트 안에 있지 않아서 합칠 바둑판이 없습니다.",
+	"there is no board above this one to combine it with.": "이 바둑판 위에는 합칠 바둑판이 없습니다.",
+	"there is no board below this one to combine it with.": "이 바둑판 아래에는 합칠 바둑판이 없습니다.",
+	"there is text between this board and the one above it, so they were not combined.": "이 바둑판과 위 바둑판 사이에 글이 있어서 합치지 않았습니다.",
+	"there is text between this board and the one below it, so they were not combined.": "이 바둑판과 아래 바둑판 사이에 글이 있어서 합치지 않았습니다.",
+	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "두 바둑판이 같은 인용이나 목록 안에 있지 않거나 코드 블록 울타리가 달라서 합치지 않았습니다.",
+	"the note could not be changed, so the boards were not combined.": "노트를 바꿀 수 없어서 바둑판을 합치지 않았습니다."
 }

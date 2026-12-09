@@ -21,9 +21,10 @@ import {
 	requestUrl,
 } from 'obsidian';
 import { BLOCK_LANG, DEFAULT_SETTINGS, HANDBACK, KifuSettings, VIEW_TYPE } from './config';
-import { FoundBlock, Note, Place, addBlockUnder, addBoardBeside, alike, bodyLines, fences, follow, linesBeside, linesUnder, normalize, reading, replaceBody, sameText, squash } from './blocks';
+import { FoundBlock, Note, Place, addBlockUnder, addBoardBeside, alike, bodyLines, combined, combining, fences, follow, linesBeside, linesUnder, normalize, reading, replaceBody, sameText, squash } from './blocks';
 import { duplicateBody, emptyBody, trimBlank } from './duplicate';
 import { Host, Session } from './session';
+import type { Turn } from './turn';
 import { problemApi, problemId, problemUrl, readProblem, sessionMessage } from './goproblems';
 import { Fetched, ImportError } from './importing';
 import { LinkTarget, LinkedBoard, linkTarget } from './linked';
@@ -198,6 +199,24 @@ export default class KifuPlugin extends Plugin implements Host {
 			name: msg('Add a board beside'),
 			callback: () => void this.#addBoard('empty'),
 		});
+		this.#command({
+			id: 'combine-board-above',
+			name: msg('Combine with the board above'),
+			callback: () => void this.#combine(true),
+		});
+		this.#command({
+			id: 'combine-board-below',
+			name: msg('Combine with the board below'),
+			callback: () => void this.#combine(false),
+		});
+		for (const [id, name, how] of [
+			['flip-board-horizontally', msg('Flip board horizontally'), 'flip-h'],
+			['flip-board-vertically', msg('Flip board vertically'), 'flip-v'],
+			['rotate-board-clockwise', msg('Rotate board clockwise'), 'cw'],
+			['rotate-board-counterclockwise', msg('Rotate board counterclockwise'), 'ccw'],
+		] as const) {
+			this.#command({ id, name, callback: () => this.#turn(how) });
+		}
 		this.#command({
 			id: 'show-tree',
 			name: msg('Show move tree'),
@@ -691,6 +710,11 @@ export default class KifuPlugin extends Plugin implements Host {
 		new Notice('Kifu: ' + t('this board now reads from {file}.', { file: sgfFile.path }));
 	}
 
+	/** The button under an unlocked board's lock: an empty board beside it. */
+	addBeside(s: Session): void {
+		void this.#addBoard('empty', s);
+	}
+
 	/**
 	 * Put a board in the note by the focused board (the one the move tree panel follows), or by
 	 * `board`. `under`: a copy of it in a block of its own under its block, and `beside`: a copy
@@ -802,13 +826,15 @@ export default class KifuPlugin extends Plugin implements Host {
 	 * done says where every block is: the boards up to this one where they were, the new one
 	 * after it, and every board after that one further on. That is where the sessions are told
 	 * their blocks are. (The boards of the row are drawn again, and go on with their sessions:
-	 * see #heir.)
+	 * see #heir.) With `ord` null no board was put in: two blocks were made one (see #combine),
+	 * the fences between them gone, and every board is the same one of the note that it was.
 	 */
-	#placedBeside(path: string, before: Note, after: Note, ord: number): void {
+	#placedBeside(path: string, before: Note, after: Note, ord: number | null): void {
 		const total = after.blocks.length;
-		// (only what was done, as it was meant: one board more, and each other reading as it did)
-		if (total !== before.blocks.length + 1) return;
-		const same = (k: number): boolean => normalize(after.blocks[k > ord ? k + 1 : k].body) === normalize(before.blocks[k].body);
+		// (only what was done, as it was meant: one board more, or none, and each other reading as it did)
+		if (total !== before.blocks.length + (ord === null ? 0 : 1)) return;
+		const moved = (k: number): number => (ord !== null && k > ord ? k + 1 : k);
+		const same = (k: number): boolean => normalize(after.blocks[moved(k)].body) === normalize(before.blocks[k].body);
 		if (!before.blocks.every((_, k) => same(k))) return;
 		for (const o of this.#sessions) {
 			if (o.notePath !== path || !o.place || o.known === null) continue;
@@ -817,9 +843,108 @@ export default class KifuPlugin extends Plugin implements Host {
 			if (!at) continue;
 			// (a change of ours that leaves each block where it was or moves it on: a place that was certain before it is as certain after)
 			if (o.witnessed !== null && sameText(o.witnessed, before.text)) o.witnessed = after.text;
-			o.place = { ord: at.ord > ord ? at.ord + 1 : at.ord, total };
+			o.place = { ord: moved(at.ord), total };
 			o.known = after.text;
 		}
+	}
+
+	/**
+	 * Make one block of the focused board's block (or `board`'s) and the block above it or below
+	 * it, so that their boards stand side by side: the fences between the two give way to a line
+	 * of `---` (see combining in blocks.ts). Only where nothing but blank lines is between them:
+	 * what is written there is not moved out of the way. One step to undo. Every board stays the
+	 * board it was, with what was played on it and its lock.
+	 */
+	async #combine(above: boolean, board: Session | null = null): Promise<void> {
+		const s = board ?? this.activeSession;
+		if (!s) {
+			new Notice('Kifu: ' + t('no board is in focus. Click a board first, then run this command.'));
+			return;
+		}
+		const why = s.gone
+			? t('this board is no longer in its note.')
+			: s.fileView
+				? t('this board is not in a note, so there is no board to combine it with.')
+				: s.link
+					? t('this board was brought in from a link, so it is not part of a note.')
+					: s.fixed;
+		if (why) {
+			new Notice('Kifu: ' + why);
+			return;
+		}
+		const file = this.app.vault.getAbstractFileByPath(s.notePath);
+		if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'md') {
+			new Notice('Kifu: ' + t('this board is not in a note, so there is no board to combine it with.'));
+			return;
+		}
+		const refused = (how: 'none' | 'between' | 'apart'): string =>
+			how === 'none'
+				? above
+					? t('there is no board above this one to combine it with.')
+					: t('there is no board below this one to combine it with.')
+				: how === 'between'
+					? above
+						? t('there is text between this board and the one above it, so they were not combined.')
+						: t('there is text between this board and the one below it, so they were not combined.')
+					: t('the two boards are not in the same quote or list, or not fenced alike, so they were not combined.');
+		try {
+			const pane = this.#leafOf(s)?.view;
+			const view = pane instanceof MarkdownView && pane.file?.path === s.notePath ? pane : this.#editorFor(s.notePath);
+			if (view) {
+				const note = read(view.editor.getValue());
+				const found = this.#ourBlock(note, s);
+				if (!found) {
+					new Notice('Kifu: ' + t("couldn't tell which block this board is. Click the board again, then retry."));
+					return;
+				}
+				const how = combining(note, found.ord, above);
+				if (typeof how === 'string') {
+					new Notice('Kifu: ' + refused(how));
+					return;
+				}
+				replaceLines(view, how.from, how.to + 1, how.line + '\n');
+				this.#placedBeside(s.notePath, note, read(view.editor.getValue()), null);
+			} else {
+				// (what the note said no to, if it did)
+				const out: { said: string | null } = { said: null };
+				await this.app.vault.process(file, (data) => {
+					const before = read(data);
+					const found = this.#ourBlock(before, s);
+					if (!found) {
+						out.said = t("couldn't tell which block this board is. Open its note, then retry.");
+						return data;
+					}
+					const how = combining(before, found.ord, above);
+					if (typeof how === 'string') {
+						out.said = refused(how);
+						return data;
+					}
+					const after = combined(data, how);
+					// (said before the note is written: a pane may draw the row as soon as it is)
+					this.#placedBeside(s.notePath, before, read(after), null);
+					return after;
+				});
+				if (out.said !== null) new Notice('Kifu: ' + out.said);
+			}
+		} catch (e) {
+			new Notice('Kifu: ' + t('the note could not be changed, so the boards were not combined.'));
+			console.error('Kifu: combine boards', e);
+		}
+	}
+
+	/** Flip the focused board over, or turn it a quarter: its game is rewritten that way round (see Session.turn). */
+	#turn(how: Turn): void {
+		const s = this.activeSession;
+		if (!s) {
+			new Notice('Kifu: ' + t('no board is in focus. Click a board first, then run this command.'));
+			return;
+		}
+		const why = s.gone ? t('this board is no longer in its note.') : s.cantEdit;
+		if (why) {
+			new Notice('Kifu: ' + why);
+			return;
+		}
+		s.turn(how);
 	}
 
 	/** Why no board can be put by this one (null when one can). */
@@ -930,6 +1055,8 @@ export default class KifuPlugin extends Plugin implements Host {
 				{ title: t('Add a board beside'), flat: t('Add a Kifu board beside'), run: () => void this.#addBoard('empty', looks) },
 				{ title: t('Duplicate board beside as starting position'), flat: t('Duplicate Kifu board beside as starting position'), run: () => void this.#addBoard('beside', looks) },
 				{ title: t('Duplicate board as starting position'), flat: t('Duplicate Kifu board as starting position'), run: () => void this.#addBoard('under', looks) },
+				{ title: t('Combine with the board above'), flat: t('Combine with the Kifu board above'), run: () => void this.#combine(true, looks) },
+				{ title: t('Combine with the board below'), flat: t('Combine with the Kifu board below'), run: () => void this.#combine(false, looks) },
 			);
 		}
 		const fill = (i: MenuItem, e: Entry, title: string): void => {

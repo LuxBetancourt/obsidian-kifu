@@ -398,6 +398,46 @@ export function addBoardBeside(text: string, block: FoundBlock, body: string): s
 }
 
 /**
+ * How the block that holds board `k` of a note and the block before it (`above`) or after it
+ * become one block, their boards side by side in the order they stand in: the lines `from` to
+ * `to` (the upper block's closing fence, the blank lines between the two, the lower block's
+ * opening fence) give way to one `line` of `---`. Or why not: 'none', there is no block on
+ * that side; 'between', something is written between the two (it would have to move, and it
+ * is not ours to move); 'apart', they are not in the same quote or list item, or the lower
+ * block's fence would not close the upper one's.
+ */
+export type Combining = { from: number; to: number; line: string } | 'none' | 'between' | 'apart';
+
+export function combining(note: Note, k: number, above: boolean): Combining {
+	const b = note.blocks[k];
+	if (!b) return 'none';
+	// (the last board of the block before this board's, or the first of the block after it)
+	const other = note.blocks[above ? k - (b.row?.index ?? 0) - 1 : k + (b.row ? b.row.count - b.row.index : 1)];
+	if (!other) return 'none';
+	const [upper, lower] = above ? [other, b] : [b, other];
+	const [first, end] = fences(upper);
+	const [start] = fences(lower);
+	if (upper.prefix !== lower.prefix) return 'apart';
+	const [ours, theirs] = [FENCE.exec(note.lines[first])?.[2], FENCE.exec(note.lines[start])?.[2]];
+	// (the lower block's closing fence is the one that stays: as long as its opening one at least)
+	if (!ours || !theirs || ours[0] !== theirs[0] || theirs.length < ours.length) return 'apart';
+	for (let i = end + 1; i < start; i++) if (stripPrefix(note.lines[i], upper.prefix).trim()) return 'between';
+	return { from: end, to: start, line: upper.prefix + '---' };
+}
+
+/**
+ * The text of a whole note with two of its blocks made one, as `combining` (asked of this
+ * very text) says. Every other line comes back byte for byte, and the new line ends the way
+ * the note's do.
+ */
+export function combined(text: string, how: { from: number; to: number; line: string }): string {
+	const raw = text.split('\n');
+	const cr = raw[how.from].endsWith('\r') ? '\r' : '';
+	raw.splice(how.from, how.to - how.from + 1, how.line + cr);
+	return raw.join('\n');
+}
+
+/**
  * Replace the body of `block` (found in the lines of this very text) in the text of a
  * whole note. Every other line comes back byte for byte, line endings included.
  */

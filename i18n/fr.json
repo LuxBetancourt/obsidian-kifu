@@ -377,5 +377,20 @@
 	"What's new in Kifu {version}": "Nouveautés de Kifu {version}",
 	"The animation could not be loaded.": "L'animation n'a pas pu être chargée.",
 	"Don't show this after updates": "Ne plus afficher après les mises à jour",
-	"Close": "Fermer"
+	"Close": "Fermer",
+	"Combine with the board above": "Réunir avec le goban du dessus",
+	"Combine with the board below": "Réunir avec le goban du dessous",
+	"Combine with the Kifu board above": "Réunir avec le goban Kifu du dessus",
+	"Combine with the Kifu board below": "Réunir avec le goban Kifu du dessous",
+	"Flip board horizontally": "Retourner le goban horizontalement",
+	"Flip board vertically": "Retourner le goban verticalement",
+	"Rotate board clockwise": "Tourner le goban dans le sens horaire",
+	"Rotate board counterclockwise": "Tourner le goban dans le sens antihoraire",
+	"this board is not in a note, so there is no board to combine it with.": "ce goban n'est pas dans une note, il n'y a donc aucun goban avec lequel le réunir.",
+	"there is no board above this one to combine it with.": "il n'y a pas de goban au-dessus de celui-ci avec lequel le réunir.",
+	"there is no board below this one to combine it with.": "il n'y a pas de goban en dessous de celui-ci avec lequel le réunir.",
+	"there is text between this board and the one above it, so they were not combined.": "il y a du texte entre ce goban et celui du dessus, ils n'ont donc pas été réunis.",
+	"there is text between this board and the one below it, so they were not combined.": "il y a du texte entre ce goban et celui du dessous, ils n'ont donc pas été réunis.",
+	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "les deux gobans ne sont pas dans la même citation ou la même liste, ou leurs blocs ne sont pas délimités de la même façon, ils n'ont donc pas été réunis.",
+	"the note could not be changed, so the boards were not combined.": "la note n'a pas pu être modifiée, les gobans n'ont donc pas été réunis."
 }

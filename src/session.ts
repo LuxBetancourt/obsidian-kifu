@@ -4,6 +4,7 @@
  */
 
 import { Orient, rollOrient } from './orient';
+import { Turn, turnNode, turnView, turnedSize } from './turn';
 import {
 	BLACK,
 	WHITE,
@@ -2065,6 +2066,42 @@ export class Session {
 			if (now) this.figureWas = now;
 			this.setHeader('numbers', this.plainWas);
 		}
+	}
+
+	/**
+	 * Flip the board over or turn it a quarter, for good: every point of the game goes to
+	 * where it lies on the board turned (see turn.ts), moves tried out on it included, and
+	 * the part of it that is shown (a "view:" line) turns with it. A board that is not
+	 * square and is turned a quarter changes its size (and its "size:" line, if it has one).
+	 * One step to undo. Is there anything to turn? (An empty square board has nothing.)
+	 */
+	turn(how: Turn): boolean {
+		if (!this.ready || this.error) return false;
+		const [w, h] = [this.w, this.h];
+		const [nw, nh] = turnedSize(how, w, h);
+		const view = this.opts.view === undefined ? undefined : turnView(this.opts.view, how, w, h);
+		const size = nw !== w && parseSize(this.opts.size) ? `${nw}x${nh}` : undefined;
+		// (a board on a file has its game there, not in its block)
+		const game = this.hasGame || this.fileRef !== null;
+		if (!game && view === this.opts.view && size === undefined) return false;
+		this.cancelReply();
+		this.snapshot();
+		eachNode(this.root, (n) => turnNode(n, how, w, h));
+		if (nw !== w) {
+			this.root.props.SZ = [`${nw}:${nh}`];
+			[this.w, this.h] = [nw, nh];
+			// (a board that changed shape can not keep a turn it was shown with that would not fit it)
+			this.orientRoll = null;
+		}
+		let header = false;
+		for (const [key, value] of [['view', view], ['size', size]] as const) {
+			if (value === undefined || value === this.opts[key]) continue;
+			this.header = setOption(this.header, key, value);
+			this.opts[key] = value;
+			header = true;
+		}
+		this.changed(game, header, true);
+		return true;
 	}
 
 	/** Choose the part of the board that is shown while locked (null: back to the default). */

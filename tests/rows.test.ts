@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boardSpans, splitBoards } from '../src/options';
-import { addBlockUnder, addBoardBeside, blockOn, bodyOn, fences, findBlocks, follow, linesBeside, linesOf, readNote, replaceBody } from '../src/blocks';
+import { addBlockUnder, addBoardBeside, blockOn, bodyOn, combined, combining, fences, findBlocks, follow, linesBeside, linesOf, readNote, replaceBody } from '../src/blocks';
 import { emptyBody, trimBlank } from '../src/duplicate';
 import { fitCell, roomFor } from '../src/ui/fit';
 
@@ -220,4 +220,41 @@ test('the room a board is said to need at a size is the room it is drawn at that
 	// with coordinates a board needs their band too, as wide as their type is large
 	assert.equal(roomFor(24, 9, 24, false), 216);
 	assert.ok(roomFor(24, 9, 24, true) > 216);
+});
+
+test('two blocks, one after the other, are made one: the fences between them give way to a line of ---', () => {
+	const text = 'a\n\n```kifu\n(;B[aa])\n```\n\n\n```kifu\n(;W[bb])\n---\n(;B[cc])\n```\n\nz\n```kifu\n(;B[dd])\n```\n';
+	const note = readNote(text, 'kifu');
+	// the first with the block below it; any board of the row with the block above it
+	const want = { from: 4, to: 7, line: '---' };
+	assert.deepEqual(combining(note, 0, false), want);
+	assert.deepEqual(combining(note, 1, true), want);
+	assert.deepEqual(combining(note, 2, true), want);
+	assert.equal(combined(text, want), 'a\n\n```kifu\n(;B[aa])\n---\n(;W[bb])\n---\n(;B[cc])\n```\n\nz\n```kifu\n(;B[dd])\n```\n');
+	assert.deepEqual(readNote(combined(text, want), 'kifu').blocks.map((b) => b.body), note.blocks.map((b) => b.body));
+	// nothing on that side
+	assert.equal(combining(note, 0, true), 'none');
+	assert.equal(combining(note, 3, false), 'none');
+	// something written between the two: it is not moved
+	assert.equal(combining(note, 1, false), 'between');
+	assert.equal(combining(note, 2, false), 'between');
+	assert.equal(combining(note, 3, true), 'between');
+});
+
+test('blocks are made one only in the same quote or list item, and where the fence left closes the block', () => {
+	// a callout: its blank lines are blank after the quote marker, and the --- gets the marker
+	const quoted = '> [!note]\n> ```kifu\n> (;B[aa])\n> ```\n>\n> ```kifu\n> (;W[bb])\n> ```\n';
+	const q = combining(readNote(quoted, 'kifu'), 0, false);
+	assert.deepEqual(q, { from: 3, to: 5, line: '> ---' });
+	assert.equal(typeof q !== 'string' && combined(quoted, q), '> [!note]\n> ```kifu\n> (;B[aa])\n> ---\n> (;W[bb])\n> ```\n');
+	// one in a callout, one not
+	assert.equal(combining(readNote('> ```kifu\n> (;B[aa])\n> ```\n\n```kifu\n(;W[bb])\n```\n', 'kifu'), 0, false), 'apart');
+	// fences: a longer one below closes the block; a shorter one, or of the other kind, would not
+	assert.deepEqual(combining(readNote('```kifu\n(;B[aa])\n```\n````kifu\n(;W[bb])\n````\n', 'kifu'), 0, false), { from: 2, to: 3, line: '---' });
+	assert.equal(combining(readNote('````kifu\n(;B[aa])\n````\n```kifu\n(;W[bb])\n```\n', 'kifu'), 0, false), 'apart');
+	assert.equal(combining(readNote('```kifu\n(;B[aa])\n```\n~~~kifu\n(;W[bb])\n~~~\n', 'kifu'), 1, true), 'apart');
+	// a note with Windows line endings keeps them
+	const crlf = '```kifu\r\n(;B[aa])\r\n```\r\n\r\n```kifu\r\n(;W[bb])\r\n```\r\n';
+	const c = combining(readNote(crlf, 'kifu'), 1, true);
+	assert.equal(typeof c !== 'string' && combined(crlf, c), '```kifu\r\n(;B[aa])\r\n---\r\n(;W[bb])\r\n```\r\n');
 });

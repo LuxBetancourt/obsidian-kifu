@@ -377,5 +377,20 @@
 	"What's new in Kifu {version}": "Neu in Kifu {version}",
 	"The animation could not be loaded.": "Die Animation konnte nicht geladen werden.",
 	"Don't show this after updates": "Nach Aktualisierungen nicht mehr anzeigen",
-	"Close": "Schließen"
+	"Close": "Schließen",
+	"Combine with the board above": "Mit dem Brett darüber zusammenlegen",
+	"Combine with the board below": "Mit dem Brett darunter zusammenlegen",
+	"Combine with the Kifu board above": "Mit dem Kifu-Brett darüber zusammenlegen",
+	"Combine with the Kifu board below": "Mit dem Kifu-Brett darunter zusammenlegen",
+	"Flip board horizontally": "Brett horizontal spiegeln",
+	"Flip board vertically": "Brett vertikal spiegeln",
+	"Rotate board clockwise": "Brett im Uhrzeigersinn drehen",
+	"Rotate board counterclockwise": "Brett gegen den Uhrzeigersinn drehen",
+	"this board is not in a note, so there is no board to combine it with.": "Dieses Brett steht in keiner Notiz, daher gibt es kein Brett, mit dem es zusammengelegt werden kann.",
+	"there is no board above this one to combine it with.": "Über diesem Brett gibt es kein Brett, mit dem es zusammengelegt werden kann.",
+	"there is no board below this one to combine it with.": "Unter diesem Brett gibt es kein Brett, mit dem es zusammengelegt werden kann.",
+	"there is text between this board and the one above it, so they were not combined.": "Zwischen diesem Brett und dem darüber steht Text, daher wurden sie nicht zusammengelegt.",
+	"there is text between this board and the one below it, so they were not combined.": "Zwischen diesem Brett und dem darunter steht Text, daher wurden sie nicht zusammengelegt.",
+	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "Die beiden Bretter stehen nicht im selben Zitat oder in derselben Liste, oder ihre Codeblöcke sind unterschiedlich eingefasst, daher wurden sie nicht zusammengelegt.",
+	"the note could not be changed, so the boards were not combined.": "Die Notiz konnte nicht geändert werden, daher wurden die Bretter nicht zusammengelegt."
 }

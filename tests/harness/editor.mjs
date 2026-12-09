@@ -3233,6 +3233,230 @@ await scenario('boards beside: with no board in focus, or one with no game to co
 	assert.equal((await notices(page)).length, 2);
 });
 
+/* Two blocks, one after the other, made one: their boards side by side. */
+const APART =
+	'# C\n\nbefore\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n```\n\n```kifu\n(;SZ[9];B[ee];W[cg])\n```\n\n\n```kifu\n(;SZ[9];B[gc];W[cg])\n---\n(;SZ[9];B[cc];W[gc])\n```\n\nafter\n';
+await scenario('"Combine with the board below", then again: the blocks are made one, and each board goes on as it was', {
+	files: { 'C.md': APART }, live: ['C.md'], autosave: 150, height: 1500,
+}, async (page) => {
+	await sleep(300);
+	await setCursor(page, 2, 3);
+	// the second board with a move taken back; the first unlocked, with a tool in hand
+	await stepBack(page, 1);
+	await toggleLock(page, 0);
+	await tool(page, 'Black stone').click();
+	await command(page, 'combine-board-below', 0);
+	await sleep(400);
+	const once = APART.replace('W[gg])\n```\n\n```kifu\n', 'W[gg])\n---\n');
+	assert.equal(await doc(page), once);
+	assert.equal(await boardCount(page), 4);
+	assert.deepEqual(await isEditing(page), [true, false, false, false]);
+	assert.deepEqual(await stones(page, 1), { black: 1, white: 0 });
+	const [a, b, c] = await layout(page);
+	assert.ok(beside(a, b) && c.top > a.top, JSON.stringify([a, b, c]));
+	// its tools, now under the row, with the tool it had; a stone goes into its own lines
+	assert.equal(await rowTool(page, 'Black stone').evaluate((x) => x.classList.contains('is-active')), true);
+	await clickPoint(page, 0, 'dd');
+	await sleep(700);
+	assert.equal(await doc(page), once.replace('B[cc];W[gg])', 'B[cc];W[gg]AB[dd])'));
+	assert.deepEqual(await stones(page, 1), { black: 1, white: 0 });
+	// from the second, with the block of two below: four in a row (two blank lines between them go too)
+	await command(page, 'combine-board-below', 1);
+	await sleep(400);
+	const twice = once.replace('B[cc];W[gg])', 'B[cc];W[gg]AB[dd])').replace('W[cg])\n```\n\n\n```kifu\n', 'W[cg])\n---\n');
+	assert.equal(await doc(page), twice);
+	assert.equal(blocks(twice).length, 1);
+	assert.deepEqual(await isEditing(page), [true, false, false, false]);
+	assert.deepEqual(await stones(page, 1), { black: 1, white: 0 });
+	// each board still writes into its own lines
+	await toggleLock(page, 3);
+	await rowTool(page, 'White stone').click();
+	await clickPoint(page, 3, 'ff');
+	await sleep(700);
+	assert.equal(await doc(page), twice.replace('B[cc];W[gc])', 'B[cc];W[gc]AW[ff])'));
+	// one undo for the stone, one for the blocks made one
+	await page.evaluate(() => window.harness.views[0].undo());
+	await page.evaluate(() => window.harness.views[0].undo());
+	await sleep(400);
+	assert.equal(blocks(await doc(page)).length, 2);
+	assert.deepEqual(await editorLog(page), []);
+	assert.deepEqual(await cursor(page), { line: 2, ch: 3 });
+	assert.deepEqual(await notices(page), []);
+});
+
+await scenario('"Combine with the board above", from a board of a row and from the right-click menu; in a callout', {
+	files: { 'C.md': APART + '\n> [!note]\n> ```kifu\n> (;SZ[9];B[dd];W[ff])\n> ```\n>\n> ```kifu\n> (;SZ[9];B[ff];W[dd])\n> ```\n' }, live: ['C.md'], autosave: 150, height: 1900,
+}, async (page) => {
+	await sleep(300);
+	// the last board of the row of two, unlocked: the row joins the block above it
+	await toggleLock(page, 3);
+	await command(page, 'combine-board-above', 3);
+	await sleep(400);
+	const once = APART.replace('W[cg])\n```\n\n\n```kifu\n', 'W[cg])\n---\n');
+	assert.equal((await doc(page)).startsWith(once), true, await doc(page));
+	assert.deepEqual(await isEditing(page), [false, false, false, true, false, false]);
+	const [, b, c, d] = await layout(page);
+	assert.ok(beside(b, c, d), JSON.stringify([b, c, d]));
+	// from the menu of the board right-clicked (the last, in the callout), not the one with the keyboard
+	assert.equal(await boardInFocus(page), 3);
+	await page.locator('.kifu-svg').nth(5).scrollIntoViewIfNeeded();
+	await page.locator('.kifu-svg').nth(5).dispatchEvent('contextmenu', { bubbles: true, button: 2 });
+	assert.equal(await boardInFocus(page), 3);
+	const titles = await page.evaluate(() => {
+		const h = window.harness;
+		const m = new window.__obsidian.Menu();
+		h.app.workspace.trigger('editor-menu', m, h.views[0].editor, h.views[0]);
+		window.__items = m.items[0].submenu.items;
+		return window.__items.map((i) => i.title);
+	});
+	assert.deepEqual(titles.filter((x) => x.startsWith('Combine')), ['Combine with the board above', 'Combine with the board below']);
+	await page.evaluate(() => window.__items.find((i) => i.title === 'Combine with the board above').click(new MouseEvent('click')));
+	await sleep(400);
+	// in a callout: the line of --- is in it too
+	assert.equal(blocks(await doc(page)).length, 3);
+	assert.equal((await doc(page)).startsWith(once), true, await doc(page));
+	assert.equal((await doc(page)).endsWith('\n> [!note]\n> ```kifu\n> (;SZ[9];B[dd];W[ff])\n> ---\n> (;SZ[9];B[ff];W[dd])\n> ```\n'), true, await doc(page));
+	// and the row of three with the first block: four in a row
+	await page.locator('.kifu-svg').nth(1).scrollIntoViewIfNeeded();
+	await command(page, 'combine-board-above', 2);
+	await sleep(400);
+	assert.equal(blocks(await doc(page)).length, 2);
+	assert.equal(blocks(await doc(page))[0].split('\n---\n').length, 4);
+	assert.deepEqual(await isEditing(page), [false, false, false, true, false, false]);
+	assert.deepEqual(await notices(page), []);
+});
+
+await scenario('two blocks that read the same, combined: each board goes on as it was, and writes into its own lines', {
+	files: { 'C.md': '# C\n\nbefore\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n```\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n```\n\nafter\n' }, live: ['C.md'], autosave: 150, height: 1300,
+}, async (page) => {
+	await sleep(300);
+	await stepBack(page, 1);
+	await command(page, 'combine-board-above', 1);
+	await sleep(400);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9];B[cc];W[gg])\n---\n(;SZ[9];B[cc];W[gg])');
+	assert.deepEqual([await stones(page, 0), await stones(page, 1)], [{ black: 1, white: 1 }, { black: 1, white: 0 }]);
+	await toggleLock(page, 1);
+	await rowTool(page, 'Black stone').click();
+	await clickPoint(page, 1, 'dd');
+	await sleep(700);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9];B[cc];W[gg])\n---\n(;SZ[9];B[cc]AB[dd];W[gg])');
+	await toggleLock(page, 0);
+	await rowTool(page, 'White stone').click();
+	await clickPoint(page, 0, 'ff');
+	await sleep(700);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9];B[cc];W[gg]AW[ff])\n---\n(;SZ[9];B[cc]AB[dd];W[gg])');
+	assert.deepEqual(await notices(page), []);
+});
+
+await scenario('boards are not combined across text, nor where there is none on that side, nor out of a callout: a notice says why', {
+	files: { 'C.md': '# C\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n```\n\nA word between them.\n\n```kifu\n(;SZ[9];B[ee];W[cg])\n```\n\n> ```kifu\n> (;SZ[9];B[dd];W[ff])\n> ```\n' }, live: ['C.md'], autosave: 150, height: 1500,
+}, async (page) => {
+	await sleep(300);
+	const before = await doc(page);
+	for (const [id, i] of [['combine-board-above', 0], ['combine-board-below', 0], ['combine-board-above', 1], ['combine-board-below', 1], ['combine-board-below', 2], ['combine-board-above', null]]) {
+		await command(page, id, i);
+		await sleep(100);
+	}
+	assert.deepEqual(await notices(page), [
+		'Kifu: there is no board above this one to combine it with.',
+		'Kifu: there is text between this board and the one below it, so they were not combined.',
+		'Kifu: there is text between this board and the one above it, so they were not combined.',
+		'Kifu: the two boards are not in the same quote or list, or not fenced alike, so they were not combined.',
+		'Kifu: there is no board below this one to combine it with.',
+		// (the last board asked about is still the one in focus)
+		'Kifu: the two boards are not in the same quote or list, or not fenced alike, so they were not combined.',
+	]);
+	assert.equal(await doc(page), before);
+	assert.equal(await boardCount(page), 3);
+});
+
+/* A board flipped over or turned a quarter: its game is rewritten that way round. */
+await scenario('"Flip board horizontally", "Flip board vertically", "Rotate board clockwise" and "counterclockwise": the game and the view are rewritten, in the lines of that board', {
+	files: { 'F.md': '# F\n\nbefore\n\n```kifu\nview: top-right 6\n(;SZ[9];B[gc];W[fd];B[he]LB[gc:A]AR[gc:fd])\n---\n(;SZ[9];B[cc];W[gg])\n```\n\n```kifu\n(;SZ[9];B[cc]\n```\n\nend\n' }, live: ['F.md'], autosave: 150, height: 1300,
+}, async (page) => {
+	await sleep(300);
+	await setCursor(page, 2, 3);
+	const first = async () => blocks(await doc(page))[0].split('\n---\n');
+	// (a locked board: it is the note that is changed, as by the other commands)
+	await command(page, 'rotate-board-clockwise', 0);
+	await sleep(700);
+	assert.deepEqual(await first(), ['view: bottom-right 6\n(;SZ[9];B[gg];W[ff];B[eh]LB[gg:A]AR[gg:ff])', '(;SZ[9];B[cc];W[gg])']);
+	assert.deepEqual(await isEditing(page), [false, false, false]);
+	assert.deepEqual(await stones(page, 0), { black: 2, white: 1 });
+	// one undo in the editor takes it back
+	await page.evaluate(() => window.harness.views[0].undo());
+	await sleep(400);
+	assert.deepEqual(await first(), ['view: top-right 6\n(;SZ[9];B[gc];W[fd];B[he]LB[gc:A]AR[gc:fd])', '(;SZ[9];B[cc];W[gg])']);
+	await command(page, 'flip-board-horizontally', 0);
+	await sleep(700);
+	assert.equal((await first())[0], 'view: top-left 6\n(;SZ[9];B[cc];W[dd];B[be]LB[cc:A]AR[cc:dd])');
+	await command(page, 'flip-board-vertically', 0);
+	await sleep(700);
+	assert.equal((await first())[0], 'view: bottom-left 6\n(;SZ[9];B[cg];W[df];B[be]LB[cg:A]AR[cg:df])');
+	await command(page, 'rotate-board-counterclockwise', 0);
+	await sleep(700);
+	assert.equal((await first())[0], 'view: bottom-right 6\n(;SZ[9];B[gg];W[ff];B[eh]LB[gg:A]AR[gg:ff])');
+	// the board beside it, unlocked, with a stone just put down: turned with it, in its own lines, and still unlocked
+	await toggleLock(page, 1);
+	await rowTool(page, 'Black stone').click();
+	await clickPoint(page, 1, 'cg');
+	await command(page, 'rotate-board-clockwise', 1);
+	await sleep(900);
+	assert.deepEqual(await first(), ['view: bottom-right 6\n(;SZ[9];B[gg];W[ff];B[eh]LB[gg:A]AR[gg:ff])', '(;SZ[9];B[gc];W[cg]AB[cc])']);
+	assert.deepEqual(await isEditing(page), [false, true, false]);
+	assert.deepEqual(await stones(page, 1), { black: 2, white: 1 });
+	assert.deepEqual(await notices(page), []);
+	// a board that can not be edited is not turned either, and with no board in focus there is nothing to turn
+	await page.locator('.kifu-svg').nth(2).scrollIntoViewIfNeeded();
+	await command(page, 'flip-board-horizontally', 2);
+	await sleep(100);
+	assert.deepEqual(await notices(page), ['Kifu: the SGF in this block has no closing parenthesis, so it can be looked at but not edited.']);
+	assert.equal(blocks(await doc(page))[1], '(;SZ[9];B[cc]');
+	assert.deepEqual(await editorLog(page), []);
+	assert.deepEqual(await cursor(page), { line: 2, ch: 3 });
+});
+
+await scenario('with no board in focus, the commands that flip and turn say so', { files: { 'F.md': '# F\n\n```kifu\n(;SZ[9];B[cc])\n```\n' }, live: ['F.md'] }, async (page) => {
+	await sleep(200);
+	for (const id of ['flip-board-horizontally', 'flip-board-vertically', 'rotate-board-clockwise', 'rotate-board-counterclockwise', 'combine-board-above', 'combine-board-below']) await command(page, id, null);
+	await sleep(100);
+	assert.deepEqual(await notices(page), Array(6).fill('Kifu: no board is in focus. Click a board first, then run this command.'));
+	assert.equal(await doc(page), '# F\n\n```kifu\n(;SZ[9];B[cc])\n```\n');
+});
+
+await scenario('the button under the lock of an unlocked board puts an empty board beside it, and one undo takes it out', {
+	files: { 'E.md': USUAL }, live: ['E.md'], autosave: 150, height: 1400,
+}, async (page) => {
+	await sleep(200);
+	const plus = (i) => page.locator('.kifu').nth(i).locator('.kifu-ctl .kifu-btn[aria-label="Add a board beside"]');
+	// (not on a locked board: there the buttons are for playing)
+	await hover(page, 0);
+	assert.equal(await plus(0).isVisible(), false);
+	await toggleLock(page, 0);
+	// with the other buttons of an unlocked board, in the room beside it, the last of them
+	const [look, btn, board] = [await page.locator('.kifu-ctl .kifu-btn[aria-label^="This board"]').first().boundingBox(), await plus(0).boundingBox(), await page.locator('.kifu-svg').first().boundingBox()];
+	assert.ok(btn.x >= board.x + board.width && btn.y > look.y && btn.x === look.x, JSON.stringify([look, btn, board]));
+	await plus(0).click();
+	await sleep(300);
+	assert.equal(await doc(page), USUAL.replace('W[dp])\n', 'W[dp])\n---\n'));
+	assert.deepEqual(await isEditing(page), [true, true]);
+	// again from the first: the new one goes right after it
+	await clickPoint(page, 1, 'dd');
+	await sleep(700);
+	await hover(page, 0);
+	await plus(0).click();
+	await sleep(300);
+	assert.equal(blocks(await doc(page))[0].split('\n---').length, 3);
+	assert.equal(blocks(await doc(page))[0].split('\n---')[1], '');
+	assert.deepEqual(await isEditing(page), [true, true, true]);
+	assert.deepEqual([await stones(page, 1), await stones(page, 2)], [{ black: 0, white: 0 }, { black: 1, white: 0 }]);
+	await page.evaluate(() => window.harness.views[0].undo());
+	await sleep(300);
+	assert.equal(blocks(await doc(page))[0].split('\n---').length, 2);
+	assert.equal(await boardCount(page), 2);
+	assert.deepEqual(await notices(page), []);
+});
+
 /* The tools of an unlocked board beside others: under the whole row, as they are under a board alone. */
 
 /** The strips of tools in sight: under a row or not, in a cell or not, where, how large, how far under the lowest thing above them. */

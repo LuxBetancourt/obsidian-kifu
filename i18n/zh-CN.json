@@ -377,5 +377,20 @@
 	"What's new in Kifu {version}": "Kifu {version} 的新功能",
 	"The animation could not be loaded.": "无法加载动画。",
 	"Don't show this after updates": "更新后不再显示",
-	"Close": "关闭"
+	"Close": "关闭",
+	"Combine with the board above": "与上方棋盘合并",
+	"Combine with the board below": "与下方棋盘合并",
+	"Combine with the Kifu board above": "与上方 Kifu 棋盘合并",
+	"Combine with the Kifu board below": "与下方 Kifu 棋盘合并",
+	"Flip board horizontally": "水平翻转棋盘",
+	"Flip board vertically": "垂直翻转棋盘",
+	"Rotate board clockwise": "顺时针旋转棋盘",
+	"Rotate board counterclockwise": "逆时针旋转棋盘",
+	"this board is not in a note, so there is no board to combine it with.": "此棋盘不在笔记中，因此没有可与它合并的棋盘。",
+	"there is no board above this one to combine it with.": "此棋盘上方没有可与它合并的棋盘。",
+	"there is no board below this one to combine it with.": "此棋盘下方没有可与它合并的棋盘。",
+	"there is text between this board and the one above it, so they were not combined.": "此棋盘与上方棋盘之间有文字，因此没有合并。",
+	"there is text between this board and the one below it, so they were not combined.": "此棋盘与下方棋盘之间有文字，因此没有合并。",
+	"the two boards are not in the same quote or list, or not fenced alike, so they were not combined.": "这两个棋盘不在同一个引用或列表中，或者代码块围栏不同，因此没有合并。",
+	"the note could not be changed, so the boards were not combined.": "无法修改笔记，因此没有合并棋盘。"
 }

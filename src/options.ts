@@ -247,6 +247,22 @@ const ANCHORS: Record<string, [number, number]> = {
 	center: [0, 0], centre: [0, 0], middle: [0, 0], c: [0, 0],
 };
 
+/** A "view:" value that names a part of the board: its anchor (see ANCHORS) and the numbers after it (0: none given). */
+export function namedView(spec: string): { anchor: [number, number]; n1: number; n2: number } | null {
+	const m = /^([a-z][a-z\s_-]*?)(?:\s+(\d+)(?:\s*[x×]\s*(\d+))?)?$/.exec(spec.trim().toLowerCase());
+	const anchor = m ? ANCHORS[m[1].replace(/[\s_-]/g, '')] : undefined;
+	return m && anchor ? { anchor, n1: m[2] ? parseInt(m[2]) : 0, n2: m[3] ? parseInt(m[3]) : 0 } : null;
+}
+
+/** The usual name of an anchor ("top-right" for [1, -1]). */
+export function viewName(anchor: [number, number]): string | null {
+	const names: Record<string, string> = {
+		'-1,-1': 'top-left', '1,-1': 'top-right', '-1,1': 'bottom-left', '1,1': 'bottom-right',
+		'2,-1': 'top', '2,1': 'bottom', '-1,2': 'left', '1,2': 'right', '0,0': 'center',
+	};
+	return names[anchor.join(',')] ?? null;
+}
+
 function span(anchor: number, n: number, size: number): [number, number] {
 	n = Math.max(1, Math.min(size, n));
 	if (anchor === 2) return [0, size - 1];
