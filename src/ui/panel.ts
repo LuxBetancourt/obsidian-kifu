@@ -10,7 +10,7 @@ import { nodeMark } from '../session';
 import { SgfNode, getMove, getText, pathTo } from '../sgf';
 import { STRIDE, TreeLayout, layoutLine, layoutTree } from '../tree';
 import { clear, el, icon, iconButton, renderComment, setIcon, svg } from './dom';
-import { toolKey } from './boardview';
+import { toolKey, undoKey } from './boardview';
 import { GameInfoPrompt } from './gameinfo';
 import { t } from '../i18n';
 
@@ -237,14 +237,7 @@ export class TreePanel extends ItemView {
 		if (ev.ctrlKey || ev.metaKey) {
 			// Undo and redo: the board's while it is unlocked, a step back or forth otherwise.
 			// Either way they are taken here, or the browser would undo something in the note.
-			const key = ev.key.toLowerCase();
-			const undo = key === 'z' && !ev.shiftKey;
-			const redo = (key === 'z' && ev.shiftKey) || key === 'y';
-			if (!undo && !redo) return;
-			if (s.edit && undo) s.undo();
-			else if (s.edit) s.redo();
-			else if (undo) s.stepBack();
-			else s.stepForth();
+			if (!undoKey(s, ev)) return;
 			ev.preventDefault();
 			ev.stopPropagation();
 			return;

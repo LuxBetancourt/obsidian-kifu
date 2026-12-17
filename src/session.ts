@@ -355,12 +355,6 @@ export class Session {
 	 * no block for option lines (what they would say stays on the board until it is closed).
 	 */
 	fileView = false;
-	/**
-	 * Drawn from a file or a link, with no block of its own (an SGF file in its tab or
-	 * embedded, a link to a game): nothing can hold a "problem:" line for it, so it is always
-	 * the board that tells whether it is a problem (see `reads`).
-	 */
-	blockless = false;
 	/** A save is running / another one is wanted after it. */
 	saving = false;
 	saveAgain = false;
@@ -386,7 +380,7 @@ export class Session {
 	private replyTimer: (() => void) | null = null;
 	private posCache: Replay | null = null;
 	private posRev = -1;
-	private infoCache: { rev: number; problem: boolean; anyCorrect: boolean } | null = null;
+	private markCache: { rev: number; any: boolean } | null = null;
 	private lockedView: { key: string; rect: Rect } | null = null;
 
 	constructor(host: Host, notePath: string, body: string) {
@@ -675,44 +669,24 @@ export class Session {
 		return base;
 	}
 
-	private info(): { problem: boolean; anyCorrect: boolean } {
-		if (!this.infoCache || this.infoCache.rev !== this.treeRev) {
-			let anyCorrect = false;
-			let moves = false;
+	/** Is any saved move marked correct? */
+	private get anyCorrect(): boolean {
+		if (!this.markCache || this.markCache.rev !== this.treeRev) {
+			let any = false;
 			eachNode(this.root, (n) => {
-				if (n.temp) return;
-				if (nodeMark(n) === 'correct') anyCorrect = true;
-				if (!moves && getMove(n, this.w, this.h)) moves = true;
+				if (!n.temp && nodeMark(n) === 'correct') any = true;
 			});
-			// A position set up with stones of both colours, and moves saved from it: that
-			// reads as a problem. (Marks alone do not make one: a reviewed game has its
-			// good and bad moves marked too.)
-			let ab = false;
-			let aw = false;
-			for (let n: SgfNode | undefined = this.root; n && !getMove(n, this.w, this.h); n = firstSaved(n)) {
-				if (n.props.AB) ab = true;
-				if (n.props.AW) aw = true;
-			}
-			this.infoCache = { rev: this.treeRev, problem: moves && ab && aw, anyCorrect };
+			this.markCache = { rev: this.treeRev, any };
 		}
-		return this.infoCache;
-	}
-
-	/** Does this board judge the moves played on it? (A numbered figure is an illustration, not a problem.) */
-	get problem(): boolean {
-		const asked = parseBool(this.opts.problem);
-		if (asked !== null) return asked;
-		return this.reads;
+		return this.markCache.any;
 	}
 
 	/**
-	 * Does the board take itself for a problem, with no "problem:" line? It reads as one (see
-	 * `info`) and is no numbered figure; and the settings have not turned that off for boards
-	 * in notes, which can say "problem: yes" instead.
+	 * Does this board judge the moves played on it? Only where its block says "problem: yes":
+	 * a position with moves saved from it may as well be a diagram, and nothing here guesses.
 	 */
-	private get reads(): boolean {
-		if (this.figure || !(this.blockless || this.host.settings.autoProblem)) return false;
-		return this.info().problem;
+	get problem(): boolean {
+		return parseBool(this.opts.problem) === true;
 	}
 
 	private continues(n: SgfNode): boolean {
@@ -823,7 +797,7 @@ export class Session {
 			const m = getMove(a, this.w, this.h);
 			if (m && m.color === solver && a.parent && firstSaved(a.parent) !== a) main = false;
 		}
-		if (this.info().anyCorrect) return 'incorrect';
+		if (this.anyCorrect) return 'incorrect';
 		return main ? 'correct' : 'incorrect';
 	}
 
@@ -905,9 +879,10 @@ export class Session {
 		const wanted = parseBool(this.opts.comments) ?? this.host.settings.showComments;
 		const text = (cur === this.home ? this.opts.caption : undefined) ?? (wanted ? getText(cur, 'C') : '');
 		const toPlay = this.toPlay();
-		// Say whose turn it is under a problem, unless its caption already does.
+		// Say whose turn it is under a problem, unless its caption already does. (Not under a
+		// numbered figure of the whole line: nothing is left to solve there.)
 		const hint =
-			cur === this.home && this.problem && !/\b(black|white)\b/i.test(text)
+			cur === this.home && this.problem && !(this.figure && !this.continues(cur)) && !/\b(black|white)\b/i.test(text)
 				? toPlay === BLACK
 					? t('Black to play')
 					: t('White to play')
@@ -1056,6 +1031,28 @@ export class Session {
 	get canStepForth(): boolean {
 		const was = this.lastChild.get(this.cur);
 		return !!was && this.cur.children.includes(was);
+	}
+
+	/**
+	 * What the buttons beside a locked board may do. On a problem they take back what was
+	 * played and make it again, and never step into the record (that would give its answer
+	 * away). Any other board has nothing to keep to itself: they walk its record.
+	 */
+	get canGoBack(): boolean {
+		return this.problem ? this.canStepBack : this.cur !== this.start && this.cur.parent !== null;
+	}
+
+	get canGoForth(): boolean {
+		return this.problem ? this.canStepForth : this.cur.children.length > 0;
+	}
+
+	goBack(): void {
+		if (this.canGoBack) this.prev();
+	}
+
+	goForth(): void {
+		if (this.problem) this.stepForth();
+		else this.next();
 	}
 
 	/** Step sideways to the previous or next variation of the current move. */
@@ -2024,18 +2021,10 @@ export class Session {
 		this.changed(false, true);
 	}
 
-	/**
-	 * The "problem:" line that makes this board judge its moves (or not): none at all
-	 * when the board would decide the same by itself.
-	 */
-	problemValue(on: boolean): string | null {
-		return on === this.reads ? null : on ? 'yes' : 'no';
-	}
-
 	/** Judge the moves played on this board, or stop judging them. */
 	setProblem(on: boolean): void {
 		if (on === this.problem) return;
-		this.setHeader('problem', this.problemValue(on));
+		this.setHeader('problem', on ? 'yes' : null);
 	}
 
 	/** Does the block ask for the board to be shown turned, mirrored or recoloured at random? */

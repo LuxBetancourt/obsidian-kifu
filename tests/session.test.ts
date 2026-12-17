@@ -26,10 +26,11 @@ const stone = (s: Session, pt: string) => { const [x, y] = at(pt); return s.mode
 const label = (s: Session, pt: string) => { const [x, y] = at(pt); return s.model().labels.get(y * s.w + x); };
 
 // A corner problem: black to play. Main line is the answer; one marked wrong line; one unmarked side line.
-const PROBLEM = '(;GM[1]SZ[19]AB[pb][qc][rc]AW[oc][pd][qd][rd]' +
+const PROBLEM_SGF = '(;GM[1]SZ[19]AB[pb][qc][rc]AW[oc][pd][qd][rd]' +
 	'(;B[sb];W[sc];B[ra]C[Black lives.])' +
 	'(;B[ra]BM[1];W[sb]C[Dead.])' +
 	'(;B[sc];W[sb]))';
+const PROBLEM = 'problem: yes\n' + PROBLEM_SGF;
 
 test('new empty board', () => {
 	const s = make('');
@@ -114,7 +115,7 @@ test('problem: following the answer plays the saved replies and ends correct', (
 	click(s, 'aa');
 	assert.equal(s.cur.temp, true);
 	assert.equal(s.status(), 'correct');
-	assert.equal(serializeSgf(s.root).replace(/\n/g, ''), PROBLEM);
+	assert.equal(serializeSgf(s.root).replace(/\n/g, ''), PROBLEM_SGF);
 	s.reset();
 	assert.equal(s.cur, s.home);
 	assert.equal(s.moved, false);
@@ -148,7 +149,7 @@ test('problem: wrong lines, unmarked side lines and moves outside the tree', () 
 
 test('problem: explicit correct marks change the default', () => {
 	// once some line is marked correct, unmarked lines (even the main line) are wrong
-	const s = make('(;SZ[9]AB[aa]AW[bb](;B[cc])(;B[dd]TE[1])(;B[ee]C[Correct!])(;B[ff]C[Right side is big]))');
+	const s = make('problem: yes\n(;SZ[9]AB[aa]AW[bb](;B[cc])(;B[dd]TE[1])(;B[ee]C[Correct!])(;B[ff]C[Right side is big]))');
 	click(s, 'cc');
 	assert.equal(s.status(), 'incorrect');
 	s.reset();
@@ -168,12 +169,12 @@ test('problem: explicit correct marks change the default', () => {
 	assert.equal(nodeMark(parseSgf('(;B[aa]C[Play on the RIGHT side first])')[0]), null);
 	assert.equal(nodeMark(parseSgf('(;B[aa]C[Find the CORRECT move.])')[0]), null);
 	assert.equal(nodeMark(parseSgf('(;C[Correct.])')[0]), null);
-	const intro = make('(;SZ[9]AB[aa]AW[bb]C[Black to play. Find the CORRECT move. RIGHT];B[cc];W[dd];B[ee])');
+	const intro = make('problem: yes\n(;SZ[9]AB[aa]AW[bb]C[Black to play. Find the CORRECT move. RIGHT];B[cc];W[dd];B[ee])');
 	click(intro, 'cc');
 	click(intro, 'ee');
 	assert.equal(intro.status(), 'correct');
 	// a deeper mark overrides a shallower one
-	const d = make('(;SZ[9]AB[aa]AW[bb];B[cc]TE[1];W[dd](;B[ee])(;B[ff]BM[1]))');
+	const d = make('problem: yes\n(;SZ[9]AB[aa]AW[bb];B[cc]TE[1];W[dd](;B[ee])(;B[ff]BM[1]))');
 	click(d, 'cc');
 	click(d, 'ee');
 	assert.equal(d.status(), 'correct');
@@ -186,7 +187,7 @@ test('problem: explicit correct marks change the default', () => {
 });
 
 test('problem: whichever saved reply the other side gives, the solver is still on the main line', () => {
-	const body = '(;SZ[9]AB[aa]AW[bb];B[cc](;W[dd];B[ee])(;W[ff](;B[gg])(;B[hh])))';
+	const body = 'problem: yes\n(;SZ[9]AB[aa]AW[bb];B[cc](;W[dd];B[ee])(;W[ff](;B[gg])(;B[hh])))';
 	const real = Math.random;
 	Math.random = () => 0.99; // "random" picks the last reply
 	try {
@@ -215,12 +216,12 @@ test('plain positions and game records are not judged', () => {
 	assert.equal(s.cur.temp, true);
 	assert.equal(s.status(), null);
 	assert.equal(make('problem: yes\n(;SZ[9];B[ee];W[cc];B[gg])').problem, true);
-	assert.equal(make('problem: no\n' + PROBLEM).problem, false);
+	assert.equal(make('problem: no\n' + PROBLEM_SGF).problem, false);
 	// handicap: white moves first
 	assert.equal(make('(;SZ[9]AB[cc][gg])').toPlay(), 2);
 	assert.equal(make('(;SZ[9]AB[cc]AW[gg])').toPlay(), 1);
 	assert.equal(make('(;SZ[9]AB[cc]AW[gg]PL[W])').toPlay(), 2);
-	assert.equal(make('(;SZ[9]AB[cc]AW[gg];W[aa])').toPlay(), 2);
+	assert.equal(make('problem: yes\n(;SZ[9]AB[cc]AW[gg];W[aa])').toPlay(), 2);
 });
 
 test('home: a record of moves rests on its last position, a position on its first', () => {
@@ -253,10 +254,12 @@ test('home: a record of moves rests on its last position, a position on its firs
 	s = make('(;SZ[9]AB[cc][gg];W[ee];B[ec])');
 	assert.equal(s.problem, false);
 	assert.equal(moveOf(s.home), 'Bec');
-	s = make('problem: no\n(;SZ[9]AB[cc]AW[gg];B[dd];W[ee])');
+	// stones of both colours set up and moves saved from them: nothing is guessed from that
+	s = make('(;SZ[9]AB[cc]AW[gg];B[dd];W[ee])');
+	assert.equal(s.problem, false);
 	assert.equal(moveOf(s.home), 'Wee');
 	// something to solve rests on its first position, however it was built
-	s = make('(;SZ[9]AB[cc]AW[gg];B[dd];W[ee])');
+	s = make('problem: yes\n(;SZ[9]AB[cc]AW[gg];B[dd];W[ee])');
 	assert.equal(s.problem, true);
 	assert.equal(s.home, s.root);
 	s = make('problem: yes\n(;SZ[9];B[ee];W[cc])');
@@ -271,7 +274,7 @@ test('home: a record of moves rests on its last position, a position on its firs
 	assert.equal(s.problem, true);
 	assert.equal(s.home, s.root);
 	// a position node after a root that only holds game info is where things start
-	s = make('(;GM[1]SZ[9];AB[cc]AW[gg];B[ee])');
+	s = make('problem: yes\n(;GM[1]SZ[9];AB[cc]AW[gg];B[ee])');
 	assert.equal(s.start, s.root.children[0]);
 	assert.equal(s.home, s.start);
 	// a new board, and what one sees after drawing on it with the play tool and locking
@@ -324,7 +327,7 @@ test('home: move and numbers options pick the resting position', () => {
 	click(s, 'aa');
 	assert.equal(s.model().labels.size, 0);
 	// a root that only holds game info: the position node is the start
-	s = make('(;GM[1]SZ[9];AB[aa]AW[bb];B[cc])');
+	s = make('problem: yes\n(;GM[1]SZ[9];AB[aa]AW[bb];B[cc])');
 	assert.equal(s.home, s.root.children[0]);
 	assert.equal(s.problem, true);
 	// a diagram built from setup steps only starts at its first step, not its last
@@ -348,7 +351,7 @@ test('figure at rest, live position once you move', () => {
 	const s = make(ko);
 	let m = s.model();
 	assert.equal(stone(s, 'cb'), 1); // captured stone still shown in the figure
-	assert.deepEqual(m.notes, [{ label: '4', color: 2, at: 'B4', atColor: 0, how: 'captures' }]);
+	assert.deepEqual(m.notes, [{ label: '4', color: 2, at: 'B4', atColor: 0, how: 'takes-ko' }]);
 	s.prev();
 	m = s.model();
 	assert.equal(m.notes.length, 0);
@@ -360,8 +363,10 @@ test('figure at rest, live position once you move', () => {
 	// a numbered figure is an illustration: no "to play" line, no verdicts
 	assert.equal(make(ko).problem, false);
 	assert.equal(make(ko).model().hint, '');
-	assert.equal(make(ko.replace('numbers: on', 'numbers: off')).problem, true);
-	assert.equal(make('problem: yes\n' + ko).problem, true);
+	const asked = make('problem: yes\n' + ko);
+	assert.equal(asked.problem, true);
+	assert.equal(asked.model().hint, ''); // (the whole line is on the board: nobody is to play)
+	assert.equal(make('problem: yes\n' + ko.replace('numbers: on', 'numbers: 1-2')).model().hint, 'Black to play');
 });
 
 test('territory shown: the board is a count, with no move numbers on the stones and no figure', () => {
@@ -670,7 +675,7 @@ test('taking off the label put down last counts the label tool back to it; one f
 });
 
 test('undo: comments are steps of their own, and nothing typed later is lost with an earlier step', () => {
-	const s = make('(;SZ[9]AB[cc]AW[dd];B[ee])');
+	const s = make('move: 0\n(;SZ[9]AB[cc]AW[dd];B[ee])');
 	s.setEdit(true);
 	s.setTool('black');
 	click(s, 'gg');
@@ -1152,7 +1157,7 @@ test('edit: unlocking can discard the moves played while locked', () => {
 });
 
 test('crop and the resting view', () => {
-	const s = make('scale: 0.8\n' + PROBLEM);
+	const s = make('scale: 0.8\n' + PROBLEM_SGF);
 	s.setEdit(true);
 	let m = s.model();
 	assert.deepEqual(m.view, { x0: 0, y0: 0, x1: 18, y1: 18 });
@@ -1181,10 +1186,9 @@ test('crop and the resting view', () => {
 	assert.deepEqual(make('(;SZ[9]VW[zz]AB[cc])', { view: 'full' }).model().view, { x0: 0, y0: 0, x1: 8, y1: 8 });
 });
 
-test('figure switch: the locked board shows the numbered main line instead of the start', () => {
+test('figure switch: the locked board shows the main line numbered', () => {
 	const s = make('scale: 0.8\n(;SZ[9]AB[cc]AW[gg];B[dd];W[ee];B[ff])');
-	assert.equal(s.problem, true);
-	assert.equal(s.home, s.root);
+	assert.equal(label(s, 'dd'), undefined); // (where the moves lead, without their numbers)
 	s.setEdit(true);
 	assert.equal(s.figure, false);
 	s.setFigure(true);
@@ -1204,7 +1208,9 @@ test('figure switch: the locked board shows the numbered main line instead of th
 	s.setFigure(true);
 	s.setFigure(false);
 	assert.deepEqual(s.header, ['scale: 0.8']);
-	assert.equal(s.home, s.root);
+	assert.equal(s.model().labels.size, 3); // (unlocked: every move shows its place)
+	s.setEdit(false);
+	assert.equal(s.model().labels.size, 0);
 	// a range written by hand comes back when the figure is switched on again
 	const r = make('numbers: 2-3 from 1\n(;SZ[9];B[dd];W[ee];B[ff])');
 	r.setEdit(true);
@@ -1316,32 +1322,30 @@ test('a board that is not a problem shows the verdict of a marked line played ou
 	assert.equal(o.status(), null);
 });
 
-test('the problem switch writes a problem line only where the board would decide otherwise', () => {
-	// set up with stones of both colours and moves saved: a problem by itself
-	const p = make(PROBLEM);
-	assert.equal(p.problem, true);
-	p.setEdit(true);
-	p.setProblem(false);
-	assert.deepEqual(p.header, ['problem: no']);
+test('the problem switch writes "problem: yes", or takes the line out', () => {
+	const p = make(PROBLEM_SGF);
 	assert.equal(p.problem, false);
-	assert.equal(p.dirtyHeader, true);
-	p.setProblem(true); // back to what it would be anyway: the line goes
-	assert.deepEqual(p.header, []);
+	p.setEdit(true);
+	p.setProblem(true);
+	assert.deepEqual(p.header, ['problem: yes']);
 	assert.equal(p.problem, true);
+	assert.equal(p.dirtyHeader, true);
+	p.setProblem(false);
+	assert.deepEqual(p.header, []);
+	assert.equal(p.problem, false);
 	p.undo();
-	assert.deepEqual(p.header, ['problem: no']);
-	// a sequence from an empty board is not
+	assert.deepEqual(p.header, ['problem: yes']);
+	// (a line that says no says yes instead)
+	const n = make('problem: no\n' + PROBLEM_SGF);
+	n.setProblem(true);
+	assert.deepEqual(n.header, ['problem: yes']);
+	// the other lines stay
 	const g = make('scale: 0.8\n(;SZ[9];B[aa];W[bb])');
 	g.setProblem(true);
 	assert.deepEqual(g.header, ['scale: 0.8', 'problem: yes']);
 	assert.equal(g.problem, true);
 	g.setProblem(false);
 	assert.deepEqual(g.header, ['scale: 0.8']);
-	// nor is a numbered figure, set up or not
-	const f = make('numbers: on\n' + PROBLEM);
-	assert.equal(f.problem, false);
-	assert.equal(f.problemValue(true), 'yes');
-	assert.equal(f.problemValue(false), null);
 	// asking for what it already is changes nothing
 	const before = g.header.slice();
 	g.setProblem(false);
@@ -1418,13 +1422,13 @@ test('showing the solution plays out the first line judged correct', () => {
 	assert.equal(s.solutionShown, null);
 	assert.equal(s.reveal, false);
 	// a line marked ✓ is the answer, wherever it is
-	const t = make('(;SZ[9]AB[cc]AW[dd](;B[ee];W[ff])(;B[gg];W[hh]TE[1]))');
+	const t = make('problem: yes\n(;SZ[9]AB[cc]AW[dd](;B[ee];W[ff])(;B[gg];W[hh]TE[1]))');
 	assert.equal(moveOf(t.solution()!), 'Whh');
 	// from a chosen start
 	const m = make('move: 2\n' + PROBLEM);
 	assert.equal(moveOf(m.solution()!), 'Bra');
 	// no answer saved, or no problem: nothing to show
-	assert.equal(make('(;SZ[9]AB[cc]AW[dd](;B[ee]BM[1])(;B[gg]BM[1]))').solution(), null);
+	assert.equal(make('problem: yes\n(;SZ[9]AB[cc]AW[dd](;B[ee]BM[1])(;B[gg]BM[1]))').solution(), null);
 	assert.equal(make('(;SZ[9];B[ee];W[ff]TE[1])').solution(), null);
 	// and never while editing
 	const e = make(PROBLEM);
@@ -1434,7 +1438,7 @@ test('showing the solution plays out the first line judged correct', () => {
 });
 
 test('the shuffle switch: decided once, shown only while locked', () => {
-	const s = make('scale: 0.8\n' + PROBLEM);
+	const s = make('scale: 0.8\n' + PROBLEM_SGF);
 	assert.equal(s.randomized, false);
 	assert.equal(s.orientation, null);
 	s.setEdit(true);
@@ -1485,7 +1489,7 @@ test('a problem with a chosen start is solved from there', () => {
 	s.next(); // B[sb], main line
 	s.next(); // W[sc]
 	s.toggleStart();
-	assert.deepEqual(s.header, ['move: 2']);
+	assert.deepEqual(s.header, ['problem: yes', 'move: 2']);
 	s.setEdit(false);
 	assert.equal(moveOf(s.cur), 'Wsc');
 	assert.equal(s.model().hint, 'Black to play');
@@ -1544,7 +1548,7 @@ test('what a change dirties: comments do not redraw the tree, header undo does n
 });
 
 test('captions and comments', () => {
-	const s = make('caption: Problem 1\n(;SZ[9]AB[aa]AW[bb]C[root comment];B[cc]C[after])');
+	const s = make('caption: Problem 1\nproblem: yes\n(;SZ[9]AB[aa]AW[bb]C[root comment];B[cc]C[after])');
 	assert.equal(s.model().text, 'Problem 1');
 	s.next();
 	assert.equal(s.model().text, 'after');
@@ -1615,6 +1619,7 @@ test('changing only an option leaves the game text exactly as it was written', (
 	s.wrote(s.blockBody());
 	s.dirtyHeader = false;
 	// once the game itself changes it is written out afresh
+	s.first();
 	s.setTool('black');
 	click(s, 'ee');
 	assert.equal(s.dirtyTree, true);
@@ -1635,7 +1640,7 @@ test('numbers while editing: every move shows its place; locked, only what is pl
 	s.setEdit(false);
 	assert.equal(s.model().labels.size, 0);
 	// a position with a line saved from it: the same either way
-	const p = make('(;SZ[9]AB[cc]AW[gg];B[dd];W[ee])');
+	const p = make('move: 0\n(;SZ[9]AB[cc]AW[gg];B[dd];W[ee])');
 	p.setEdit(true);
 	p.last();
 	assert.equal(label(p, 'dd'), '1');
@@ -1693,7 +1698,7 @@ test('numbers in a variation: 1, 2, 3 from where it leaves the main line; a vari
 	assert.equal(label(r, 'dd'), '1');
 	assert.equal(label(r, 'ee'), undefined);
 	// a problem: its lines all count from its start
-	const p = make('(;GM[1]SZ[19]AB[pb][qc][rc]AW[oc][pd][qd][rd];B[sb](;W[sc];B[ra])(;W[ra];B[sc]))');
+	const p = make('problem: yes\n(;GM[1]SZ[19]AB[pb][qc][rc]AW[oc][pd][qd][rd];B[sb](;W[sc];B[ra])(;W[ra];B[sc]))');
 	assert.equal(p.problem, true);
 	p.setEdit(true);
 	p.goto(nodeAt(p, 0, 1, 0));
@@ -1743,34 +1748,66 @@ test('a problem keeps its saved lines out of sight until asked, or until it is b
 	assert.equal(s.concealed, true);
 	// nothing to hide on a board that is not a problem, or when the setting says so
 	assert.equal(make('(;SZ[9];B[ee];W[cc])').concealed, false);
-	assert.equal(make('problem: no\n' + PROBLEM).concealed, false);
+	assert.equal(make('problem: no\n' + PROBLEM_SGF).concealed, false);
 	assert.equal(make(PROBLEM, { hideAnswers: false }).concealed, false);
 });
 
-test('with "Recognize problems" off, a board in a note is a problem only when its block says so', () => {
-	// (as it comes: a position set up in both colours with moves saved from it is a problem)
+test('a board is a problem only when its block says so, whatever is on it', () => {
+	const s = make(PROBLEM_SGF);
+	assert.equal(s.problem, false);
+	assert.equal(s.concealed, false);
+	assert.equal(s.solution(), null);
+	assert.equal(s.playable, true);
+	assert.equal(moveOf(s.cur), 'Bra'); // rests where its moves lead, as any record does
 	assert.equal(make(PROBLEM).problem, true);
-	const off = make(PROBLEM, { autoProblem: false });
-	assert.equal(off.problem, false);
-	assert.equal(off.concealed, false);
-	assert.equal(make('problem: yes\n' + PROBLEM, { autoProblem: false }).problem, true);
-	assert.equal(make('problem: no\n' + PROBLEM, { autoProblem: false }).problem, false);
-	// the switch writes the line the board now needs, and takes it away again
-	assert.equal(off.problemValue(true), 'yes');
-	assert.equal(off.problemValue(false), null);
-	assert.equal(make(PROBLEM).problemValue(true), null);
-	assert.equal(make(PROBLEM).problemValue(false), 'no');
-	off.setEdit(true);
-	off.setProblem(true);
-	assert.equal(off.problem, true);
-	assert.match(off.blockBody(), /^problem: yes\n/);
-	off.setProblem(false);
-	assert.equal(off.problem, false);
-	assert.doesNotMatch(off.blockBody(), /problem:/);
-	// a board with no block to hold the line (an SGF file by itself, a link) is still recognized
-	const file = make(PROBLEM, { autoProblem: false });
-	file.blockless = true;
-	assert.equal(file.problem, true);
+	assert.equal(make('problem: no\n' + PROBLEM_SGF).problem, false);
+	assert.equal(make('problem:\n' + PROBLEM_SGF).problem, false);
+});
+
+test('the buttons beside a locked board walk a record both ways; on a problem, only what was played', () => {
+	// a record: from its resting position back to the start, and forward again to the end
+	const s = make('(;SZ[9];B[ee];W[cc];B[gg])');
+	assert.deepEqual([s.canGoBack, s.canGoForth], [true, false]);
+	s.goBack();
+	assert.equal(moveOf(s.cur), 'Wcc');
+	assert.deepEqual([s.canGoBack, s.canGoForth], [true, true]);
+	s.goBack();
+	s.goBack();
+	assert.equal(s.cur, s.start);
+	assert.deepEqual([s.canGoBack, s.canGoForth], [false, true]);
+	s.goBack();
+	assert.equal(s.cur, s.start);
+	s.goForth();
+	assert.equal(moveOf(s.cur), 'Bee');
+	// the first position after a root that only holds game info is the start: not before it
+	const g = make('move: 0\n(;GM[1]SZ[9];AB[cc];W[ee])');
+	assert.equal(g.canGoBack, false);
+	assert.equal(g.canGoForth, true);
+	// forward into the variation one came from
+	const v = make('(;SZ[9];B[ee](;W[cc])(;W[dd]))');
+	v.goto(v.root.children[0].children[1]);
+	v.goBack();
+	v.goForth();
+	assert.equal(moveOf(v.cur), 'Wdd');
+	// nothing to walk
+	const n = make('(;SZ[9]AB[cc])');
+	assert.deepEqual([n.canGoBack, n.canGoForth], [false, false]);
+	// a problem gives nothing away
+	const p = make(PROBLEM);
+	assert.deepEqual([p.canGoBack, p.canGoForth], [false, false]);
+	p.goForth();
+	assert.equal(p.cur, p.home);
+	click(p, 'sb');
+	assert.deepEqual([p.canGoBack, p.canGoForth], [true, false]);
+	p.goForth(); // (the answer goes on from here)
+	assert.equal(moveOf(p.cur), 'Wsc');
+	p.goBack();
+	assert.deepEqual([p.canGoBack, p.canGoForth], [true, true]);
+	p.goForth();
+	assert.equal(moveOf(p.cur), 'Wsc');
+	// nor what comes before a start chosen partway
+	const m = make('move: 2\n' + PROBLEM);
+	assert.equal(m.canGoBack, false);
 });
 
 test('blocks the plugin will not edit, or not show: no game where one is asked for, a game cut short', () => {

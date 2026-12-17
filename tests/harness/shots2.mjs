@@ -4,7 +4,7 @@ const KILL = `(;GM[1]FF[4]SZ[19]AB[oa][ob][oc][pc][qc][rc][sc]AW[pa][pb][qb][rb]
 (;B[ra]C[The middle of three is the vital point.];W[qa];B[sa]C[White has no eyes.])
 (;B[qa];W[ra]C[White captures and has two eyes.])
 (;B[sa];W[ra]C[White captures and has two eyes.]))`;
-const note = ['# Problems', '', 'Intro text.', '', '```kifu', KILL, '```', '', 'Text after the board.', ''].join('\n');
+const note = ['# Problems', '', 'Intro text.', '', '```kifu', 'problem: yes', KILL, '```', '', 'Text after the board.', ''].join('\n');
 const browser = await chromium.launch();
 for (const dark of [false, true]) {
 	const { page, errors } = await open(browser, { scale: 2, dark, width: 1100, height: 760, files: { 'E.md': note }, panes: [{ path: 'E.md', mode: 'source' }], autosave: 100 });

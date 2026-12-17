@@ -202,6 +202,42 @@ function oneStrip(row: Element | null): void {
 	}
 }
 
+/** When an undo or redo was last carried out, and whether a key asked for it (see undoAsked). */
+let undone = { at: 0, key: false };
+
+/** Undo or redo: unlocked, an edit; locked, what was played is taken back or made again. */
+function undoOrRedo(s: Session, redo: boolean, key: boolean): void {
+	const now = Date.now();
+	// (one press that arrives both ways, as a key and as the system's own undo, counts once)
+	if (undone.key !== key && now - undone.at < 100) return;
+	undone = { at: now, key };
+	if (s.edit) {
+		if (redo) s.redo();
+		else s.undo();
+	} else if (redo) s.stepForth();
+	else s.stepBack();
+}
+
+/** Ctrl/Cmd+Z, or +Shift+Z or +Y: carried out on the board. Whether the key was one of them. */
+export function undoKey(s: Session, ev: KeyboardEvent): boolean {
+	const key = ev.key.toLowerCase();
+	if (ev.altKey || (key !== 'z' && key !== 'y')) return false;
+	undoOrRedo(s, key === 'y' || ev.shiftKey, true);
+	return true;
+}
+
+/**
+ * The system's own undo (on an iPad: Cmd+Z when the system takes the key before the page
+ * sees it, or the three-finger swipe; on a Mac: the Edit menu). The browser offers it to the
+ * text it last edited, the note's, wherever the keyboard is. While a board or the move tree
+ * has the keyboard, it is meant for `s`. Whether it was taken.
+ */
+export function undoAsked(s: Session, ev: InputEvent): boolean {
+	if (ev.inputType !== 'historyUndo' && ev.inputType !== 'historyRedo') return false;
+	undoOrRedo(s, ev.inputType === 'historyRedo', false);
+	return true;
+}
+
 /** Events that stay inside a board (see the constructor). */
 const CONTAINED = [
 	'keydown',
@@ -637,11 +673,10 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	#buildCtl(): Ctl {
 		const ctl = el(this.#frame, 'div', 'kifu-ctl');
 		const lock = iconButton(ctl, 'lock', t('Unlock to edit (Enter)'), () => this.#toggleLock());
-		// On a locked board: take back the moves played on it, and make them again. Never
-		// a step into the record itself, before the resting position or after it (that
-		// would give a problem's answer away). Unlocked, the toolbar has its own buttons.
-		const back = iconButton(ctl, 'prev', t('Take back your last move'), () => this.session?.stepBack());
-		const forward = iconButton(ctl, 'next', t('Play it again'), () => this.session?.stepForth());
+		// On a locked board: step through its moves, or on a problem only through what was
+		// played (see Session.canGoBack). Unlocked, the toolbar has its own buttons.
+		const back = iconButton(ctl, 'prev', '', () => this.session?.goBack());
+		const forward = iconButton(ctl, 'next', '', () => this.session?.goForth());
 		const solution = iconButton(ctl, 'eye', t('Show the solution'), () => this.session?.showSolution());
 		// a locked board that is not a problem: play its record through, a move at a time
 		const play = iconButton(ctl, 'play', t('Play through the game'), () => {
@@ -693,7 +728,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	/** Would any of the buttons be shown, as the board stands? (Asked before they are built.) */
 	#buttonDue(s: Session, readOnly: boolean, away: boolean, editing: boolean): boolean {
 		if (!readOnly) return true; // the lock
-		if (!s.edit && (s.moved || s.canStepBack || s.canStepForth || s.solution() !== null)) return true;
+		if (!s.edit && (s.moved || s.canGoBack || s.canGoForth || s.solution() !== null)) return true;
 		if (!away && s.playable) return true;
 		return editing && !s.fileView;
 	}
@@ -706,10 +741,12 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// (in the reading view a board is only played, never edited)
 		c.lock.hidden = readOnly;
 		c.reset.hidden = s.edit || !s.moved;
-		// (shown once something has been played, like the reset button)
-		c.back.hidden = c.forward.hidden = s.edit || !(s.canStepBack || s.canStepForth);
-		c.back.disabled = !s.canStepBack;
-		c.forward.disabled = !s.canStepForth;
+		// (there while there is a step to make, one way or the other: on a problem, once something has been played)
+		c.back.hidden = c.forward.hidden = s.edit || !(s.canGoBack || s.canGoForth);
+		c.back.disabled = !s.canGoBack;
+		c.forward.disabled = !s.canGoForth;
+		c.back.setAttribute('aria-label', s.problem ? t('Take back your last move') : t('Previous move (←)'));
+		c.forward.setAttribute('aria-label', s.problem ? t('Play it again') : t('Next move (→)'));
 		// a locked problem that has an answer saved can show it
 		const answer = s.edit ? null : s.solution();
 		c.solution.hidden = !answer;
@@ -976,7 +1013,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 			stone(s, n.color, n.label);
 			// (on a stone that has no number, what the move did says more than a coordinate)
 			if (n.how !== 'at') {
-				s.appendChild(doc.createTextNode(n.how === 'captures' ? t('captures') : t('connects')));
+				s.appendChild(doc.createTextNode(n.how === 'takes-ko' ? t('takes ko') : n.how === 'captures' ? t('captures') : t('connects')));
 				continue;
 			}
 			s.appendChild(doc.createTextNode(t('at') + ' '));
@@ -1345,15 +1382,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		if (ev.ctrlKey || ev.metaKey) {
 			// Undo and redo are always ours while the board has the keyboard: left alone,
 			// the browser would carry them out on the note's text behind the board's back.
-			// Unlocked they undo an edit; locked they step back and forth, like the arrows.
-			const key = ev.key.toLowerCase();
-			const undo = key === 'z' && !ev.shiftKey;
-			const redo = (key === 'z' && ev.shiftKey) || key === 'y';
-			if (ev.altKey || !(undo || redo)) handled = false;
-			else if (s.edit && undo) s.undo();
-			else if (s.edit) s.redo();
-			else if (undo) s.stepBack();
-			else s.stepForth();
+			handled = undoKey(s, ev);
 		} else if (ev.altKey) {
 			handled = false;
 		} else {
@@ -1605,6 +1634,13 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 
 	#onUp(ev: PointerEvent): void {
 		const s = this.session;
+		// A finger that drew, dragged or cropped made no mouse press, which is what gives a board
+		// the keyboard (see #own): without it Cmd+Z on an iPad's keyboard would go to the note's
+		// text. (At the end of the press: an on-screen keyboard that goes away moves the note.)
+		if (ev.pointerType !== 'mouse' && (this.#stretch || this.#paint || this.#stoneDrag || this.#drag)) {
+			this.#setKeyFocus(false);
+			this.takeKeyboard();
+		}
 		const st = this.#stretch;
 		if (st) {
 			this.#stretch = null;

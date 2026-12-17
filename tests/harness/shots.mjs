@@ -22,7 +22,7 @@ const note = [
 	'A joseki as a numbered figure, cropped automatically.',
 	'```kifu', 'numbers: on', JOSEKI, '```',
 	'A problem. The saved lines answer your moves.',
-	'```kifu', KILL, '```',
+	'```kifu', 'problem: yes', KILL, '```',
 	'Marks and labels.',
 	'```kifu', 'view: top-right 10x8', '(;SZ[19]AB[pd][qf][oc][re]AW[nc][pb][rd][ob]TR[pd][oe]SQ[nc][qh]CR[qf][ne]MA[pb][pg]LB[qc:a][kc:b][pf:1][jc:12][re:x][rd:y])', '```',
 	'Nine by nine, with coordinates.',

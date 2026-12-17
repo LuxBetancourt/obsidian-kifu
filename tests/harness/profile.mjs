@@ -23,7 +23,7 @@ process.env.KIFU_MAIN = dev;
 const { chromium, open, sleep } = await import('./lib.mjs');
 
 const KILL = '(;GM[1]FF[4]SZ[19]AB[oa][ob][oc][pc][qc][rc][sc]AW[pa][pb][qb][rb][sb]C[Black to play and kill.](;B[ra];W[qa];B[sa])(;B[qa];W[ra]))';
-const note = (n) => Array.from({ length: n }, (_, i) => `## Problem ${i + 1}\n\nSome words about it.\n\n\`\`\`kifu\n${KILL}\n\`\`\`\n`).join('\n');
+const note = (n) => Array.from({ length: n }, (_, i) => `## Problem ${i + 1}\n\nSome words about it.\n\n\`\`\`kifu\nproblem: yes\n${KILL}\n\`\`\`\n`).join('\n');
 const prose = (kb) => { const line = 'The quick brown fox jumps over the lazy dog, again and again, until the line is long enough.\n'; return line.repeat(Math.ceil((kb * 1024) / line.length)); };
 function longGame(n) {
 	let s = '(;GM[1]SZ[19]';

@@ -34,7 +34,7 @@ Run the command **Kifu: Insert board** (or right-click in the editor: **Kifu →
 That is an empty 19 × 19 board.
 
 - **Hover** over it: a lock appears beside its upper right corner. (On a touch screen it is always there, faintly.) The lock is there only while the note is being edited: in the reading view boards stay locked, and a board you left unlocked is locked (and saved) when you switch the note to reading.
-- **Locked** (the normal state), clicking plays stones — captures, ko and all — but nothing you do is saved. Once you have played, ‹ › buttons appear under the lock: ‹ takes back your last move, › plays it again. They only step through what you played, never into the moves saved in the block, so they do not give a problem's answer away. The ↺ button, or `Esc`, puts everything back.
+- **Locked** (the normal state), clicking plays stones — captures, ko and all — but nothing you do is saved. The ‹ › buttons under the lock step back and forth through the board's moves, yours included. On a problem they appear once you have played: ‹ takes back your last move, › plays it again, and they never step into the moves saved in the block, so they do not give the answer away. The ↺ button, or `Esc`, puts everything back.
 - A locked board that is not a problem — a game record, a sequence — has a **▶ play** button under the lock: it plays the main line through, a move each second, from the beginning (or from where you are, if there is more to come). Press it again to pause. Playing a move yourself, stepping, or ↺ stops it.
 - **Click the lock** to edit. Tools appear under the board, and what you do now is written into the block as SGF: once you pause for three seconds, when you lock the board again, or when the board leaves the screen (the note is closed, you scroll away). Waiting keeps quick input from being lost, because writing makes Obsidian draw the block afresh. Click the lock again when you are done.
 - New to Kifu? Until you have used a lock, the first click on a locked board plays nothing: a window says that what is played on a locked board is not saved, shows where the lock is, and can unlock the board for you. It comes once, and only after a fresh install, not after an update.
@@ -98,7 +98,7 @@ Comments are written in the **move tree** panel (see below). A link in one, like
 
 A problem is a starting position plus the lines you saved from it.
 
-1. Unlock an empty board and set the position up with the stone tools (stones of both colours: that is what tells the plugin it is a problem).
+1. Unlock an empty board and set the position up with the stone tools, then press the **🎓 graduation cap** under the lock: that makes the board a problem.
 2. Switch to **Play** and play the answer; the plugin alternates colours. Go back (‹) and play other tries to add them as variations.
 3. Mark lines with ✓ and ✗ if you like, add comments in the panel, lock.
 
@@ -118,9 +118,11 @@ So the quickest way to write a problem is: enter the answer first, then the fail
 
 SGF files from elsewhere work too. `TE` and `BM` are read as ✓ and ✗ (that is also what the plugin writes). So is a comment on a move that opens with "Correct", "Right", "Solved", "Success", "Wrong", "Incorrect" or "Fail…" as a word of its own, or that begins or ends with `RIGHT` in capitals, the way files from goproblems.com do.
 
-A board is treated as a problem when its position was **set up with stones of both colours** and there are **moves saved** from it. Marks alone do not make one: a reviewed game has its good and bad moves marked too, and stays a game record. Say `problem: yes` or `problem: no` to decide yourself, or use the switch: the **🎓 graduation cap** button under the lock while a board is unlocked, or **Kifu → Problem board** in the editor's right-click menu (for the board you right-clicked, or the block the cursor is in). The switch writes a `problem:` line only when the board would not decide the same by itself. A board that is not a problem still follows saved moves and answers them, but it does not judge by itself: only a line you marked ✓ or ✗ shows its verdict, once it has been played out to the end. With `problem: no`, nothing is judged at all.
+**What makes a board a problem** is a `problem: yes` line in its block, and nothing else: the plugin does not guess from the position. The **🎓 graduation cap** button under the lock of an unlocked board writes that line and takes it out again, and so does **Kifu → Problem board** in the editor's right-click menu (for the board you right-clicked, or the block the cursor is in). Puzzles and problems imported from OGS and goproblems.com, or embedded by their link, are problems from the start. An SGF file shown without a block (in its own tab, or through `![[game.sgf]]` or a link to a file) has no place for the line and is never one: to solve a file of your vault, show it with a block that says `sgf: [[game.sgf]]` and `problem: yes`.
 
-If you would rather decide every time, turn off **Settings → Kifu → Recognize problems**. A board in a note is then a problem only when its block says `problem: yes` (the 🎓 button writes that line). A board drawn straight from an SGF file, in its own tab, embedded or through a link, has no block to hold such a line and is still recognized.
+A board that is not a problem still follows saved moves and answers them, but it does not judge by itself: only a line you marked ✓ or ✗ shows its verdict, once it has been played out to the end. With `problem: no`, nothing is judged at all.
+
+(Up to version 1.10.1 a position set up with stones of both colours and with moves saved from it was taken for a problem without being told. Such a board now needs the line: press its 🎓 button once.)
 
 To keep a problem from looking familiar, press the **shuffle** button under the lock while the board is unlocked (or write `randomize: on`). Each time the note is opened, the locked board is then shown turned or mirrored (any of the eight ways for a square board; a board that is not square is only mirrored), and half the time with the colours swapped, so a "Black to play" problem becomes "White to play". Captions and comments follow: "Black" and "White" in them change places. Only the picture changes: what you play is looked up as recorded, and unlocking shows the board the way it is written.
 
@@ -146,7 +148,7 @@ For a stretch of a longer game, give the moves:
 | `numbers: off` | no numbers on this board, not even while playing |
 | `move: 50` | just the position after move 50, no numbers |
 
-A figure is drawn the way kifu are printed: a stone captured during the figure stays where it was, and a move played on an occupied point is listed underneath ("⑦ at ③"). Where the stone drawn on that point has no number, the list says what the move did instead of naming the point: "④ captures" when it takes stones and that side could have taken none anywhere else, "③ connects" when it fills a ko. Any other such move is listed with its point ("④ at B4"). As soon as you step through the moves or play on, you see the real position.
+A figure is drawn the way kifu are printed: a stone captured during the figure stays where it was, and a move played on an occupied point is listed underneath ("⑦ at ③"). A move that takes a ko is listed as that, "⑩ takes ko", unless that side had two kos to take. Where the stone drawn on the point has no number, the list says what the move did instead of naming the point: "④ captures" when it takes stones and that side could have taken none anywhere else, "③ connects" when it fills a ko. Any other such move is listed with its point ("④ at B4"). As soon as you step through the moves or play on, you see the real position.
 
 A **variation** is numbered on its own, as variation diagrams are printed: its first move is 1, counted from where it leaves the main line, and only its own stones carry numbers. A variation that branches off a variation counts on (after its third move, the next is 4). That holds locked or not, so a move you try after stepping back from where a locked board rests is 1 too. The move tree and the line under it count the same way; the panel's header keeps the move's place in the whole game. A problem's lines all count from its start, and a file that numbers a variation itself (`MN[]`) keeps its numbers.
 
@@ -223,7 +225,7 @@ An SGF file of the vault can also be embedded the way an image is, with no block
 ![[game.sgf#Q16]]
 ```
 
-- With no `#`, a game shows its last position (a problem its start), as a block would.
+- With no `#`, the board shows the game's last position, as a block would.
 - `#50` opens it after move 50; `#Q16` opens it at the first move of the main line played at Q16 (the start, if no move is played there). `#last` works too.
 - The board is played like any other, and follows the file when it changes. It is not edited from the note: open the file itself (see below), or show it with a `kifu` block (`sgf: [[game.sgf]]`), to edit it.
 - A link to an SGF file on the web takes the same `#`: `![](https://files.example.com/go/game.sgf#50)`.
@@ -280,7 +282,7 @@ These links work, besides OGS and goproblems.com:
 
 Games on Tygem, WBaduk and PlayGo, and problems on BlackToPlay, 101weiqi, Tsumego Hero (tsumego.com) and Tsumego Dragon, can not be shown: these sites offer no record that can be fetched through a public interface without signing in, or their terms forbid it. Tsumego Hero does offer a **Download SGF** button once you have solved a problem: that file can be opened or embedded like any `.sgf` file in your vault.
 
-An SGF file can be on a server of your own: any `http` or `https` link whose path ends in `.sgf` works (a query after it, such as an access key, is fine). It is treated like an SGF file in your vault: a problem is judged as one, a game record opens at its last move, and a file in an older charset (`CA`, such as Shift_JIS) is read in it. A server that asks you to sign in can not be used, since the plugin has no way to sign in.
+An SGF file can be on a server of your own: any `http` or `https` link whose path ends in `.sgf` works (a query after it, such as an access key, is fine). It is treated like an SGF file in your vault: it opens at its last move, and a file in an older charset (`CA`, such as Shift_JIS) is read in it. A server that asks you to sign in can not be used, since the plugin has no way to sign in.
 
 ## Games and puzzles from OGS
 
@@ -407,7 +409,7 @@ Option lines come first in the block, one per line, before any SGF. In a block t
 | `last` | `on` / `off` | a ring round the stone of the move just played |
 | `caption` | text | text under the board at rest |
 | `comments` | `on` / `off` | show move comments under the board |
-| `problem` | `yes` / `no` | judge moves or not |
+| `problem` | `yes` / `no` | `yes`: the board is a problem, and judges the moves played on it. `no`: not even a line marked ✓ or ✗ shows a verdict |
 | `style` | `paper` / `theme` | white paper, or the theme's colours |
 | `highlight` | `grey` / `stripes` / `stripes-border` / `stripes-animated` / `stripes-border-animated` / `square` | how highlighted points look |
 | `arrows` | `filled` / `open` / `double` | how arrows look: a filled head, an open head, or a double line |

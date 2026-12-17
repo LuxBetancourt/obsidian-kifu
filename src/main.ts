@@ -38,11 +38,11 @@ import { KifuSettingTab, sanitize } from './settings';
 import { Outcome, RETRY_WAITS, SaveHooks, Seen, blockUnder, editorTexts, editorsHold, evidence, loadGame, read, refreshGame, replaceLines, rewriteBlocks, saveSession } from './store';
 import { LinkWorld, makeRetarget, relinkBody, rewriteComments, rewriteLinks, sgfRef } from './links';
 import { JosekiTarget, fetchJoseki, josekiApi, josekiTarget } from './josekipedia';
-import { SenseisTarget, senseisDiagramUrl, senseisPage, senseisTarget, senseisTitle, tidySenseisSgf } from './senseis';
+import { SenseisTarget, senseisBody, senseisDiagramUrl, senseisPage, senseisTarget, senseisTitle, tidySenseisSgf } from './senseis';
 import { WhatsNew, newsSince } from './whatsnew';
 import { SGF_VIEW, SgfView } from './sgfview';
 import { registerSgfEmbeds } from './sgfembed';
-import { BoardView } from './ui/boardview';
+import { BoardView, undoAsked } from './ui/boardview';
 import { TREE_ICON, icon } from './ui/dom';
 import { LOCK_SHOT } from './ui/lockshot';
 import { TreePanel } from './ui/panel';
@@ -451,7 +451,7 @@ export default class KifuPlugin extends Plugin implements Host {
 		const html = page.html;
 		const file = senseisDiagramUrl(target, page.status, html);
 		const title = senseisTitle(html);
-		const sgf = tidySenseisSgf(await this.#getSgfFile(file), senseisPage(target));
+		const sgf = senseisBody(tidySenseisSgf(await this.#getSgfFile(file), senseisPage(target)));
 		return { sgf, about: [title, `diagram ${target.diagram}`].filter(Boolean).join(', ') };
 	}
 
@@ -1111,7 +1111,7 @@ export default class KifuPlugin extends Plugin implements Host {
 				const now = read(editor.getValue()).blocks.find((b) => b.open === block.open && b.close === block.close && b.body === block.body);
 				if (!now) return; // (the note changed meanwhile)
 				const parsed = parseBlock(now.body);
-				const body = composeBlock(setOption(parsed.header, 'problem', probe.problemValue(!on)), parsed.rest, null, null);
+				const body = composeBlock(setOption(parsed.header, 'problem', on ? null : 'yes'), parsed.rest, null, null);
 				const text = body === '' ? '' : body.split('\n').map((l) => now.prefix + l).join('\n') + '\n';
 				editor.replaceRange(text, { line: now.open + 1, ch: 0 }, { line: now.close, ch: 0 });
 			},
@@ -1665,9 +1665,37 @@ export default class KifuPlugin extends Plugin implements Host {
 		}
 	}
 
+	/** Is the system's own undo being listened for? */
+	#undoWatched = false;
+
+	/**
+	 * The system's own undo, meant for a board: caught before the note's text gets it (see
+	 * undoAsked). Listened for once a board has been used.
+	 */
+	#watchUndo(): void {
+		if (this.#undoWatched) return;
+		this.#undoWatched = true;
+		this.registerDomEvent(
+			document,
+			'beforeinput',
+			(ev) => {
+				const s = this.activeSession;
+				if (!s || !s.ready || document.activeElement?.matches('input, textarea')) return;
+				const view = s.lastView instanceof BoardView ? s.lastView : null;
+				// (a board in the reading view takes no keys while its block is being edited)
+				const board = !!view?.focusState() && !(s.edit && view.readOnlyPane());
+				if (!(board || this.#panelInUse()) || !undoAsked(s, ev)) return;
+				ev.preventDefault();
+				ev.stopImmediatePropagation();
+			},
+			true,
+		);
+	}
+
 	/** A board was clicked or focused: the panel follows it from now on. */
 	useSession(view: BoardView): void {
 		if (!view.session || this.#unloaded) return;
+		this.#watchUndo();
 		if (view.session.link) {
 			// (drawn from a link: no block, so nothing to settle about one; it is the panel's board)
 			const s = view.session;

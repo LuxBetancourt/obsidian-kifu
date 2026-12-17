@@ -85,7 +85,7 @@ for (const [how, act] of [
 }
 
 /* Keys pressed while a board has the keyboard are the board's: they must never edit the note. */
-const TEXTY = '# Title\n\nSome text here.\n\n```kifu\n(;SZ[9]AB[cc]AW[gg]C[A caption.];B[dd];W[ee])\n```\n\nafter\n';
+const TEXTY = '# Title\n\nSome text here.\n\n```kifu\nproblem: yes\n(;SZ[9]AB[cc]AW[gg]C[A caption.];B[dd];W[ee])\n```\n\nafter\n';
 for (const ignoreEvents of [true, false]) {
 	await scenario(`keys on a focused board [widget.ignoreEvent() = ${ignoreEvents}]`, { files: { 'N.md': TEXTY }, live: ['N.md'], autosave: 150, lp: { ignoreEvents } }, async (page) => {
 		// the user was typing in the paragraph, then clicks the board (which plays the saved move)
@@ -317,7 +317,7 @@ for (const ignoreEvents of [true, false]) {
 }
 
 const KILL = '(;GM[1]FF[4]SZ[19]AB[oa][ob][oc][pc][qc][rc][sc]AW[pa][pb][qb][rb][sb];B[ra];W[qa];B[sa])';
-await scenario('crop by dragging, undo and Escape with the keyboard on the board', { files: { 'E.md': '# E\n\nSome text.\n\n```kifu\n' + KILL + '\n```\n\nend\n' }, live: ['E.md'], autosave: 150, height: 1100 }, async (page) => {
+await scenario('crop by dragging, undo and Escape with the keyboard on the board', { files: { 'E.md': '# E\n\nSome text.\n\n```kifu\nproblem: yes\n' + KILL + '\n```\n\nend\n' }, live: ['E.md'], autosave: 150, height: 1100 }, async (page) => {
 	await setCursor(page, 2, 5);
 	await toggleLock(page);
 	await tool(page, 'Choose the part').click();
@@ -329,17 +329,17 @@ await scenario('crop by dragging, undo and Escape with the keyboard on the board
 	await page.mouse.move(b.x, b.y);
 	await page.mouse.up();
 	await sleep(600);
-	assert.equal(blocks(await doc(page))[0], 'view: L12-T19\n' + KILL);
+	assert.equal(blocks(await doc(page))[0], 'problem: yes\nview: L12-T19\n' + KILL);
 	assert.deepEqual(await cursor(page), { line: 2, ch: 5 });
 	assert.deepEqual(await isEditing(page), [true]);
 	assert.equal(await active(page), 'DIV.kifu');
 	await tool(page, 'Black stone').click();
 	await clickPoint(page, 0, 'dd');
 	await sleep(600);
-	assert.match(blocks(await doc(page))[0], /^view: L12-T19\n.*\[sc\]\[dd\]AW/);
+	assert.match(blocks(await doc(page))[0], /^problem: yes\nview: L12-T19\n.*\[sc\]\[dd\]AW/);
 	await page.keyboard.press('Control+z'); // the board's own undo, not the editor's
 	await sleep(600);
-	assert.equal(flat(blocks(await doc(page))[0]), 'view:L12-T19' + KILL);
+	assert.equal(flat(blocks(await doc(page))[0]), 'problem:yesview:L12-T19' + KILL);
 	await page.keyboard.press('Control+Shift+z');
 	await sleep(600);
 	assert.match(blocks(await doc(page))[0], /\[sc\]\[dd\]AW/);
@@ -347,7 +347,7 @@ await scenario('crop by dragging, undo and Escape with the keyboard on the board
 	await page.keyboard.press('Escape');
 	await sleep(300);
 	assert.deepEqual(await isEditing(page), [false]);
-	assert.equal(flat(blocks(await doc(page))[0]), 'view:L12-T19' + KILL);
+	assert.equal(flat(blocks(await doc(page))[0]), 'problem:yesview:L12-T19' + KILL);
 	assert.equal(await page.locator('.kifu-svg').getAttribute('width'), String(24 * 9)); // L to T
 	assert.deepEqual(await editorLog(page), []);
 	assert.deepEqual(await notices(page), []);
@@ -373,7 +373,7 @@ await scenario('the page does not jump when a save redraws the board', {
 });
 
 await scenario('a position that was played out is still there after scrolling away and back', {
-	files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9]AB[aa]AW[bb];B[cc];W[dd];B[ee])\n```\n\n' + filler(300) }, live: ['N.md'], autosave: 150,
+	files: { 'N.md': 'intro\n\n```kifu\nproblem: yes\n(;SZ[9]AB[aa]AW[bb];B[cc];W[dd];B[ee])\n```\n\n' + filler(300) }, live: ['N.md'], autosave: 150,
 }, async (page) => {
 	await clickPoint(page, 0, 'cc');
 	await sleep(500);
@@ -384,7 +384,7 @@ await scenario('a position that was played out is still there after scrolling aw
 	await scrollNote(page, 0);
 	await sleep(200);
 	assert.deepEqual(await stones(page), { black: 2, white: 2 });
-	assert.equal(await doc(page), 'intro\n\n```kifu\n(;SZ[9]AB[aa]AW[bb];B[cc];W[dd];B[ee])\n```\n\n' + filler(300));
+	assert.equal(await doc(page), 'intro\n\n```kifu\nproblem: yes\n(;SZ[9]AB[aa]AW[bb];B[cc];W[dd];B[ee])\n```\n\n' + filler(300));
 });
 
 for (const syncUnload of [true, false]) {
@@ -841,29 +841,17 @@ await scenario('the problem switch: in the menu for the block under the cursor o
 
 /* A board's own look, apart from the settings: from the button under the lock while it is unlocked,
    or the right-click menu. A choice writes the option line; "As in the settings" takes it out. */
-await scenario('with "Recognize problems" off, a position set up with moves saved from it is no problem until its block says so; switched on again, it is one at once', { files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n\nend' }, live: ['N.md'], autosave: 150, data: { autoProblem: false } }, async (page) => {
+await scenario('a position set up with moves saved from it is no problem until its block says so', { files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n\nend' }, live: ['N.md'], autosave: 150 }, async (page) => {
 	const GAME = '(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])';
-	const menu = () => page.evaluate(() => {
-		const h = window.harness;
-		const m = new window.__obsidian.Menu();
-		h.app.workspace.trigger('editor-menu', m, h.views[0].editor, h.views[0]);
-		const item = m.items[0].submenu.items.find((i) => i.title === 'Problem board');
-		return item ? item.checked : null;
-	});
 	const problemBtn = page.locator('.kifu-ctl .kifu-btn[aria-label^="Problem"]');
 	const lit = () => problemBtn.evaluate((b) => b.classList.contains('is-active'));
 	const play = page.locator('.kifu-ctl .kifu-btn[aria-label^="Play through"]');
-	// locked: a board that is not a problem offers to play its main line through
+	// locked: it rests where its moves lead, and offers to play them through
+	assert.deepEqual(await stones(page), { black: 2, white: 2 });
 	await hover(page, 0);
 	await sleep(150);
 	assert.equal(await play.isVisible(), true);
-	// the menu, for the block the cursor is in: not a problem
-	await page.evaluate(() => window.harness.views[0].editor.setCursor({ line: 3, ch: 0 }));
-	await sleep(100);
-	assert.equal(await menu(), false);
 	// under the lock: the switch is off; pressed, it writes the line, and pressed again takes it away
-	await page.evaluate(() => window.harness.views[0].editor.setCursor({ line: 0, ch: 0 }));
-	await sleep(150);
 	await toggleLock(page);
 	await sleep(200);
 	assert.equal(await lit(), false);
@@ -871,25 +859,120 @@ await scenario('with "Recognize problems" off, a position set up with moves save
 	await sleep(600);
 	assert.equal(await doc(page), 'intro\n\n```kifu\nproblem: yes\n' + GAME + '\n```\n\nend');
 	assert.equal(await lit(), true);
+	// (locked as a problem, it rests at its start and has nothing to play through)
+	await toggleLock(page);
+	await sleep(300);
+	assert.deepEqual(await stones(page), { black: 1, white: 1 });
+	assert.equal(await play.isVisible(), false);
+	await toggleLock(page);
+	await sleep(200);
 	await problemBtn.click();
 	await sleep(600);
 	assert.equal(await doc(page), 'intro\n\n```kifu\n' + GAME + '\n```\n\nend');
 	assert.equal(await lit(), false);
-	// the setting switched on while the board is on the page: a problem at once, with nothing written
+});
+
+await scenario('the back and forward buttons beside a locked board: a record is walked with them; a problem shows them only for what was played', {
+	files: { 'N.md': 'intro\n\n```kifu\n(;SZ[9];B[cc];W[gg];B[cg])\n```\n\nmiddle\n\n```kifu\nproblem: yes\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd];B[ee])\n```\n\nlast\n\n```kifu\n(;SZ[9]AB[cc])\n```\n\nend' },
+	live: ['N.md'], autosave: 150,
+}, async (page) => {
+	const btn = (i, title) => page.locator('.kifu').nth(i).locator('.kifu-ctl .kifu-btn[aria-label^="' + title + '"]');
+	const count = async (i) => { const s = await stones(page, i); return s.black + s.white; };
+	const before = await doc(page);
+	// a record at rest, nothing played on it: at its end, so only back
+	await hover(page, 0);
+	await sleep(150);
+	const back = btn(0, 'Previous move');
+	const forward = btn(0, 'Next move');
+	assert.equal(await back.isVisible(), true);
+	assert.equal(await forward.isVisible(), true);
+	assert.deepEqual([await back.isDisabled(), await forward.isDisabled()], [false, true]);
+	await back.click();
+	assert.equal(await count(0), 2);
+	assert.deepEqual([await back.isDisabled(), await forward.isDisabled()], [false, false]);
+	await back.click();
+	await back.click();
+	assert.equal(await count(0), 0);
+	assert.deepEqual([await back.isDisabled(), await forward.isDisabled()], [true, false]);
+	await forward.click();
+	assert.equal(await count(0), 1);
+	// a problem: no such buttons until something was played, and then not into the answer
+	await hover(page, 1);
+	await sleep(150);
+	assert.equal(await btn(1, 'Previous move').count(), 0);
+	assert.equal(await btn(1, 'Take back').isVisible(), false);
+	assert.equal(await btn(1, 'Play it again').isVisible(), false);
+	await clickPoint(page, 1, 'dc');
+	await sleep(700);
+	assert.equal(await count(1), 4);
+	assert.deepEqual([await btn(1, 'Take back').isDisabled(), await btn(1, 'Play it again').isDisabled()], [false, true]);
+	await btn(1, 'Take back').click();
+	await btn(1, 'Take back').click();
+	assert.equal(await count(1), 2);
+	assert.deepEqual([await btn(1, 'Take back').isDisabled(), await btn(1, 'Play it again').isDisabled()], [true, false]);
+	// a position with no moves has nothing to walk
+	await hover(page, 2);
+	await sleep(150);
+	assert.equal(await btn(2, 'Previous move').isVisible(), false);
+	// unlocked, the tools have their own
+	await toggleLock(page, 0);
+	await sleep(200);
+	assert.equal(await back.isVisible(), false);
+	assert.equal(await doc(page), before);
+});
+
+await scenario("the system's own undo, offered to the note's text, is the board's while the board or the move tree has the keyboard", {
+	files: { 'N.md': 'intro\n\n```kifu\nview: full\n(;SZ[9];B[cc];W[gg])\n```\n\nend' }, live: ['N.md'], autosave: 150,
+}, async (page) => {
+	// (a Mac's Edit menu, or an iPad when the system takes Cmd+Z first: the browser sends the text it last edited a beforeinput)
+	const ask = (type) => page.evaluate((inputType) => {
+		const ev = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true });
+		document.querySelector('.cm-content').dispatchEvent(ev);
+		return ev.defaultPrevented;
+	}, type);
+	const added = async () => ((await doc(page)).match(/AB((?:\[\w\w\])+)/)?.[1] ?? '');
+	await toggleLock(page);
+	await tool(page, 'Black stone').click();
+	await clickPoint(page, 0, 'ee');
+	await sleep(500);
+	await clickPoint(page, 0, 'ff');
+	await sleep(500);
+	assert.equal(await added(), '[ee][ff]');
+	assert.equal(await ask('historyUndo'), true);
+	await sleep(500);
+	assert.equal(await added(), '[ee]');
+	assert.deepEqual(await isEditing(page), [true]); // (undone on the board, not in the text: that would lock it)
+	assert.equal(await ask('historyRedo'), true);
+	await sleep(500);
+	assert.equal(await added(), '[ee][ff]');
+	// one press that comes both ways counts once
 	await page.evaluate(() => {
-		const t = window.harness.app._settingTabs[0];
-		document.getElementById('main').appendChild(t.containerEl);
-		t.display();
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
+		document.querySelector('.cm-content').dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true }));
 	});
-	await sleep(300);
-	await page.evaluate(() => window.harness.app._settingTabs[0].setControlValue('autoProblem', true));
-	await sleep(300);
-	assert.equal(await lit(), true);
-	assert.equal(await doc(page), 'intro\n\n```kifu\n' + GAME + '\n```\n\nend');
-	// (and now it is "problem: no" that has to be said)
-	await problemBtn.click();
-	await sleep(600);
-	assert.equal(await doc(page), 'intro\n\n```kifu\nproblem: no\n' + GAME + '\n```\n\nend');
+	await sleep(500);
+	assert.equal(await added(), '[ee]');
+	// the keyboard on the move tree: the same board
+	await page.evaluate(() => document.querySelector('.kifu-p-main').focus());
+	assert.equal(await ask('historyUndo'), true);
+	await sleep(500);
+	assert.equal(await added(), '');
+	assert.equal(await ask('historyRedo'), true);
+	await sleep(500);
+	assert.equal(await added(), '[ee]');
+	// in the box of a comment it is the box's own
+	await page.evaluate(() => document.querySelector('.kifu-panel textarea').focus());
+	await page.evaluate(() => document.querySelector('.kifu-panel textarea').dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true })));
+	await sleep(500);
+	assert.equal(await added(), '[ee]');
+	// and with the keyboard in the text, the text's
+	await page.evaluate(() => {
+		window.__seen = 0;
+		document.querySelector('.cm-content').addEventListener('beforeinput', () => window.__seen++, true);
+		document.querySelector('.cm-content').focus();
+	});
+	await ask('historyUndo');
+	assert.equal(await page.evaluate(() => window.__seen), 1);
 });
 
 await scenario("a board's own look: from the button under the lock or the right-click menu, written as option lines", {
@@ -1976,6 +2059,7 @@ await scenario('buttons with choices: a click shows the palette, a click again g
 	assert.equal(await next.isVisible(), true);
 	assert.equal(await next.inputValue(), 'a');
 	assert.equal(await page.locator('.kifu-tools .kifu-label').count(), 1);
+	await sleep(250); // (the palette comes up with a short rise: both are measured once it is there)
 	const nb = await next.boundingBox();
 	const lastChoice = await pal.locator('.kifu-btn').last().boundingBox();
 	assert.ok(nb.x >= lastChoice.x + lastChoice.width, 'after the choices');

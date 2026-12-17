@@ -121,3 +121,13 @@ export function tidySenseisSgf(sgf: string, page: string): string {
 	for (const k of root.children) strip(k);
 	return serializeSgf(root);
 }
+
+/**
+ * A block's text for a diagram. One that sets up a position with stones of both colours and
+ * plays on from it opens at the position ("move: 0"), with the marks and the caption that are
+ * about it; any other (a fuseki, a joseki from an empty corner) where its moves lead.
+ */
+export function senseisBody(sgf: string): string {
+	const root = parseSgf(sgf)[0];
+	return root?.props.AB && root.props.AW && root.children.length > 0 ? 'move: 0\n' + sgf : sgf;
+}

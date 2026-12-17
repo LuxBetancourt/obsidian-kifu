@@ -4,9 +4,10 @@ Every board on this page is a `kifu` code block. Switch the note to source mode 
 
 ## A problem
 
-Click a point to answer. The lines saved in the block reply, and tell you how it went. `Esc` (or the ↺ button beside the board) starts over.
+The line `problem: yes` makes a board a problem. Click a point to answer. The lines saved in the block reply, and tell you how it went. `Esc` (or the ↺ button beside the board) starts over.
 
 ```kifu
+problem: yes
 (;GM[1]FF[4]SZ[19]AB[oa][ob][oc][pc][qc][rc][sc]AW[pa][pb][qb][rb][sb]C[Black to play and kill.]
 (;B[ra]C[The middle of three is the vital point.];W[qa];B[sa]C[White is captured.])
 (;B[qa];W[ra]C[White captures and has two eyes.])
@@ -39,11 +40,12 @@ view: top-right 13x11
 
 ## A board from an SGF file
 
-`game: 2` is the second game in the file. Unlocking and editing this board changes the file, not the note.
+`game: 2` is the second game in the file, a problem. Unlocking and editing this board changes the file, not the note.
 
 ```kifu
 sgf: [[Kifu demo.sgf]]
 game: 2
+problem: yes
 ```
 
 ## A board to draw on

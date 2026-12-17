@@ -6,7 +6,7 @@ import { chromium, webkit, devices, runner, pointXY, sleep, cap, stones, lockBtn
 const KILL = `(;GM[1]FF[4]SZ[19]AB[oa][ob][oc][pc][qc][rc][sc]AW[pa][pb][qb][rb][sb]C[Black to play and kill.]
 (;B[ra]C[The middle of three is the vital point.];W[qa];B[sa]C[White has no eyes.])
 (;B[qa];W[ra]C[White captures and has two eyes.]))`;
-const note = '# P\n\nIntro.\n\n```kifu\nview: top-right\n' + KILL + '\n```\n\nAfter.\n';
+const note = '# P\n\nIntro.\n\n```kifu\nview: top-right\nproblem: yes\n' + KILL + '\n```\n\nAfter.\n';
 
 const tap = async (page, pt) => {
 	const p = await pointXY(page, 0, pt);
@@ -106,6 +106,63 @@ for (const [engine, type] of [['webkit', webkit], ['chromium', chromium]]) {
 			});
 		}
 	}
+	// A tap with a tool that draws makes no mouse press, which is what gave a board the keyboard:
+	// with the note's text tapped before, Cmd+Z on a keyboard went to the text.
+	await scenario(engine + ", iPad (gen 7) landscape: Cmd+Z after drawing by touch undoes on the board, though the note's text had the keyboard", {
+		device: devices['iPad (gen 7) landscape'], files: { 'P.md': '# P\n\nIntro.\n\n```kifu\nview: full\n(;SZ[9];B[cc];W[gg])\n```\n\nAfter.\n' }, autosave: 100, live: ['P.md'],
+	}, async (page) => {
+		const added = async () => ((await doc(page)).match(/AB((?:\[\w\w\])+)/)?.[1] ?? '');
+		const focus = () => page.evaluate(() => (document.activeElement.closest('.kifu') ? 'board' : document.activeElement.closest('.cm-content') ? 'text' : 'elsewhere'));
+		const tapText = async () => {
+			const b = await page.locator('.cm-line', { hasText: 'After.' }).boundingBox();
+			await page.touchscreen.tap(b.x + 20, b.y + b.height / 2);
+			await sleep(100);
+			assert.equal(await focus(), 'text');
+		};
+		await sleep(100);
+		await lockBtn(page).tap();
+		await tool(page, 'Black stone').tap();
+		await tapText();
+		await tap(page, 'ee');
+		assert.equal(await focus(), 'board');
+		await sleep(900);
+		await tap(page, 'ff');
+		await sleep(900);
+		assert.equal(await added(), '[ee][ff]');
+		await page.keyboard.press('Meta+z');
+		await sleep(900);
+		assert.equal(await added(), '[ee]');
+		assert.deepEqual(await isEditing(page), [true]); // (the text's own undo would have locked the board)
+		await page.keyboard.press('Meta+z');
+		await sleep(900);
+		assert.equal(await added(), '');
+		await page.keyboard.press('Meta+Shift+z');
+		await sleep(900);
+		assert.equal(await added(), '[ee]');
+		// a tool for areas the same way
+		await tool(page, 'Highlight').tap();
+		await tapText();
+		await tap(page, 'bb');
+		assert.equal(await focus(), 'board');
+		await sleep(900);
+		assert.match(await doc(page), /SL\[bb\]/);
+		await page.keyboard.press('Meta+z');
+		await sleep(900);
+		assert.doesNotMatch(await doc(page), /SL\[/);
+		assert.equal(await added(), '[ee]');
+	});
+	// nothing to hover: the buttons that walk a record are there before the board is touched
+	await scenario(engine + ', iPad (gen 7): the buttons that walk a record are on the board from the start', {
+		device: devices['iPad (gen 7)'], files: { 'P.md': '# P\n\nIntro.\n\n```kifu\n(;SZ[9];B[cc];W[gg])\n```\n\nAfter.\n' }, live: ['P.md'],
+	}, async (page) => {
+		await sleep(200);
+		const btn = (title) => page.locator('.kifu-ctl .kifu-btn[aria-label^="' + title + '"]');
+		assert.equal(await btn('Previous move').isVisible(), true);
+		await btn('Previous move').tap();
+		assert.deepEqual(await stones(page), { black: 1, white: 0 });
+		await btn('Next move').tap();
+		assert.deepEqual(await stones(page), { black: 1, white: 1 });
+	});
 	// The line between the move tree and the comment, dragged by a finger (Chromium: its
 	// protocol can move a touch). Its grip is wider on a touch screen, and a drag on it must
 	// not be taken by the browser for a scroll.

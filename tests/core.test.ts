@@ -218,7 +218,7 @@ test('figure: captured stones stay and repeats become notes', () => {
 	assert.equal(fig.labels.get(24), '2');
 	assert.equal(fig.labels.get(19), '3');
 	// (the stone drawn there has no number: what the move did is said, not where it is)
-	assert.deepEqual(fig.notes, [{ label: '4', color: 2, at: 'B4', atColor: 0, how: 'captures' }]);
+	assert.deepEqual(fig.notes, [{ label: '4', color: 2, at: 'B4', atColor: 0, how: 'takes-ko' }]);
 	// the same moves as a figure that starts at move 3 and calls it 1
 	const fig2 = buildFigure(path, 5, 5, 3, 1, () => '?');
 	assert.equal(fig2.grid[6], 2);
@@ -227,41 +227,55 @@ test('figure: captured stones stay and repeats become notes', () => {
 	assert.equal(fig2.labels.get(7), undefined);
 	assert.equal(fig2.labels.get(19), '1');
 	assert.equal(fig2.notes.length, 0);
-	// a numbered stone that is played on again is named by its number
+	// a ko taken on a numbered stone: said the same way
 	const [g3] = parseSgf('(;SZ[5]AB[ba][ab][bc]AW[ca][db][cc];W[bb];B[cb];W[ee];B[ed];W[bb])');
 	const p3 = pathTo(g3.children[0].children[0].children[0].children[0].children[0]);
-	assert.deepEqual(buildFigure(p3, 5, 5, 1, 1, () => '?').notes, [{ label: '5', color: 2, at: '1', atColor: 2, how: 'at' }]);
+	assert.deepEqual(buildFigure(p3, 5, 5, 1, 1, () => '?').notes, [{ label: '5', color: 2, at: '1', atColor: 2, how: 'takes-ko' }]);
 });
 
-test('figure: a move on a stone that has no number is said to capture, or to connect a ko; otherwise its point is named', () => {
-	const name = (i: number) => pointName(i % 5, Math.floor(i / 5), 5);
-	const notes = (sgf: string, from = 1) => {
+test('figure: a move on a stone drawn already is said to take a ko, to capture or to connect; otherwise the stone or its point is named', () => {
+	const notes = (sgf: string, size = 5, from = 1) => {
+		const name = (i: number) => pointName(i % size, Math.floor(i / size), size);
 		let n = parseSgf(sgf)[0];
 		while (n.children.length) n = n.children[0];
-		return buildFigure(pathTo(n), 5, 5, from, 1, name).notes.map((x) => `${x.label} ${x.how === 'at' ? 'at ' + x.at : x.how}`);
+		return buildFigure(pathTo(n), size, size, from, 1, name).notes.map((x) => `${x.label} ${x.how === 'at' ? 'at ' + x.at : x.how}`);
 	};
 	//   a b c d e        the ko of the test above
 	// 5 . X O . .
 	// 4 X O . O .
 	// 3 . X O . .
 	const KO = '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc]';
-	// a ko fought on: White takes back twice (on its set-up stone), Black once (on its own 1)
-	assert.deepEqual(notes(KO + ';B[cb];W[ee];B[ed];W[bb];B[ea];W[ae];B[cb];W[be];B[eb];W[bb])'), ['4 captures', '7 at 1', '10 captures']);
+	// a ko fought on: White takes it twice (on its set-up stone), Black once (on its own 1), all said alike
+	assert.deepEqual(notes(KO + ';B[cb];W[ee];B[ed];W[bb];B[ea];W[ae];B[cb];W[be];B[eb];W[bb])'), ['4 takes-ko', '7 takes-ko', '10 takes-ko']);
 	// Black fills the ko he took: on the stone he captured, which is still drawn
 	assert.deepEqual(notes(KO + ';B[cb];W[ee];B[bb])'), ['3 connects']);
-	// with another stone White could take instead (e5, by playing d5), "captures" would not say where
-	assert.deepEqual(notes('(;SZ[5]AB[ba][ab][bc][ea]AW[ca][bb][db][cc][eb];B[cb];W[ee];B[ed];W[bb])'), ['4 at B4']);
+	// and filled in the end
+	assert.deepEqual(notes(KO + ';B[cb];W[ee];B[ed];W[bb];B[ea];W[ae];B[cb];W[be];B[bb])'), ['4 takes-ko', '7 takes-ko', '9 connects']);
+	// another stone White could take (e5, by playing d5) is no ko, so there is no doubt which move this is
+	assert.deepEqual(notes('(;SZ[5]AB[ba][ab][bc][ea]AW[ca][bb][db][cc][eb];B[cb];W[ee];B[ed];W[bb])'), ['4 takes-ko']);
+	// two kos that White could take: the point is named; two that Black could: the numbered stone
+	const TWO = '(;SZ[9]AB[ba][ab][bc][ga][fb][gc][hb]AW[ca][bb][db][cc][ha][ib][hc]';
+	assert.deepEqual(notes(TWO + ';B[cb];W[ee];B[ed];W[bb])', 9), ['4 at B8']);
+	assert.deepEqual(notes(TWO + ';B[cb];W[ee];B[ed];W[bb];B[ai];W[gb];B[ii];W[ei];B[cb])', 9), ['4 at B8', '9 at 1']);
+	// (a ko that may not be taken back yet does not count)
+	assert.deepEqual(notes(TWO + ';B[cb];W[ee];B[ed];W[bb];B[ai];W[gb];B[cb])', 9), ['4 at B8', '7 takes-ko']);
+	// two stones taken, so no ko: "captures", unless White could take a stone elsewhere too (a1, by playing a2)
+	const PAIR = 'AB[ba][ab][bc][db]AW[ca][bb][da][eb][dc][cc]';
+	assert.deepEqual(notes('(;SZ[5]' + PAIR + ';B[cb];W[ee];B[ed];W[bb])'), ['4 captures']);
+	assert.deepEqual(notes('(;SZ[5]' + PAIR + 'AB[ae]AW[be];B[cb];W[ee];B[ed];W[bb])'), ['4 at B4']);
+	// and on a numbered stone, its number
+	assert.deepEqual(notes('(;SZ[5]AB[ba][ab][bc][db]AW[ca][da][eb][dc][cc];W[bb];B[cb];W[ee];B[ed];W[bb])'), ['5 at 1']);
 	// neither: Black takes the corner stone and later plays where it was
 	assert.deepEqual(notes('(;SZ[5]AW[aa][dd]AB[ba][cc];B[ab];W[ee];B[aa])'), ['3 at A5']);
 	// a ko that may not be taken back yet is no capture to speak of (the file has it all the same)
 	assert.deepEqual(notes(KO + ';B[cb];W[bb])'), ['2 at B4']);
 	// a pass lifts the ban
-	assert.deepEqual(notes(KO + ';B[cb];W[];B[];W[bb])'), ['4 captures']);
+	assert.deepEqual(notes(KO + ';B[cb];W[];B[];W[bb])'), ['4 takes-ko']);
 	// no ko: Black plays where White, taking one stone, would have had two liberties (the two
 	// stones Black took are still drawn there)
 	assert.deepEqual(notes('(;SZ[5]AB[ab][bb]AW[aa][ba][da][cb];B[ca];W[ee];B[ba])'), ['3 at B5']);
 	// in a figure of the later moves, the ko was taken before it began: nothing is drawn on its point
-	assert.deepEqual(notes(KO + ';B[cb];W[ee];B[ed];W[bb])', 3), []);
+	assert.deepEqual(notes(KO + ';B[cb];W[ee];B[ed];W[bb])', 5, 3), []);
 });
 
 /* -------------------------------------------------------------- options */

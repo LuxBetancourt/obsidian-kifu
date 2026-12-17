@@ -250,25 +250,34 @@ export interface FigureNote {
 	 * (the stone drawn there has no number), what it did says more, as in a book: 'captures',
 	 * or 'connects' for a ko filled in (see `said`).
 	 */
-	how: 'at' | 'captures' | 'connects';
+	how: 'at' | 'takes-ko' | 'captures' | 'connects';
+}
+
+/** Would colour `c`, playing at `i`, take a ko: a single stone, where the other side could then take back a single one? */
+function takesKo(live: Board, i: number, c: number): boolean {
+	if (!live.takes(i, c)) return false;
+	const then = live.clone();
+	return then.play(i, c) === 1 && then.ko >= 0;
 }
 
 /**
- * What a figure says of a move that lands where a stone without a number is drawn; `live`
- * is the game as it really stands before the move. "Captures": it takes stones, and its side
- * could take none anywhere else, so the reader finds the point by that. "Connects": it fills
- * the inside of a ko (played there, the other side would take one stone and leave a ko).
- * Anything else is named by its point.
+ * What a figure says of a move that lands where a stone is drawn already (`numbered`: one with
+ * a number to name it by); `live` is the game as it really stands before the move. "Takes ko":
+ * it does, and its side had no other ko to take, so the reader finds the point by that.
+ * Any other move on a numbered stone is named by the number. Where there is none:
+ * "captures", when it takes stones and its side could take none anywhere else; "connects", when
+ * it fills the inside of a ko (played there, the other side would take one stone and leave a
+ * ko); anything else is named by its point.
  */
-function said(live: Board, i: number, c: number): FigureNote['how'] {
+function said(live: Board, i: number, c: number, numbered: boolean): FigureNote['how'] {
 	if (live.g[i]) return 'at';
-	if (live.takes(i, c)) {
-		for (let p = 0; p < live.g.length; p++) if (p !== i && live.takes(p, c)) return 'at';
-		return 'captures';
-	}
+	const others = (can: (p: number) => boolean): boolean => live.g.some((_, p) => p !== i && can(p));
+	if (takesKo(live, i, c) && !others((p) => takesKo(live, p, c))) return 'takes-ko';
+	if (numbered) return 'at';
+	if (live.takes(i, c)) return others((p) => live.takes(p, c)) ? 'at' : 'captures';
 	const then = live.clone();
 	then.ko = -1;
-	return then.play(i, 3 - c) === 1 && then.g[i] === 3 - c && then.ko >= 0 ? 'connects' : 'at';
+	return takesKo(then, i, 3 - c) ? 'connects' : 'at';
 }
 
 export interface Figure {
@@ -281,7 +290,8 @@ export interface Figure {
  * A book-style figure: the position before move `from`, with every later move on the
  * path drawn as a numbered stone. Captured stones stay where they were, and a move
  * that lands on an occupied point is reported as a note ("7 at 3") instead.
- * (A stone that has no number is not named so: "7 captures", "7 connects", or its point.)
+ * (Or by what it did: "7 takes ko"; and where the stone there has no number, "7 captures",
+ * "7 connects", or its point. See `said`.)
  */
 export function buildFigure(
 	path: SgfNode[],
@@ -315,7 +325,7 @@ export function buildFigure(
 					const label = String(moveNo - from + start);
 					if (grid[i]) {
 						const on = labels.get(i);
-						const how = on === undefined ? said(live, i, m.color) : 'at';
+						const how = said(live, i, m.color, on !== undefined);
 						notes.push({ label, color: m.color, at: on ?? name(i), atColor: on ? grid[i] : 0, how });
 					} else {
 						grid[i] = m.color;

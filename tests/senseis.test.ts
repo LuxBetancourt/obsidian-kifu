@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { senseisDiagramUrl, senseisDiagrams, senseisPage, senseisTarget, senseisTitle, tidySenseisSgf } from '../src/senseis';
+import { senseisBody, senseisDiagramUrl, senseisDiagrams, senseisPage, senseisTarget, senseisTitle, tidySenseisSgf } from '../src/senseis';
 import { ImportError } from '../src/importing';
 import { getText, parseSgf } from '../src/sgf';
 
@@ -67,4 +67,9 @@ test("a diagram's SGF, tidied: the caption alone, the page as the source, no mov
 	assert.equal(getText(kept, 'C'), 'The shape');
 	assert.equal(getText(kept.children[0], 'C'), 'The key point');
 	assert.throws(() => tidySenseisSgf('<html>', 'p'), (e) => e instanceof ImportError);
+});
+
+test('a diagram opens at the position it sets up; without one, where its moves lead', () => {
+	assert.equal(senseisBody('(;SZ[9]AB[cc]AW[dd];B[ee])'), 'move: 0\n(;SZ[9]AB[cc]AW[dd];B[ee])');
+	for (const sgf of ['(;SZ[9]AB[cc]AW[dd])', '(;SZ[9];B[ee])', '(;SZ[9]AB[cc];W[ee])']) assert.equal(senseisBody(sgf), sgf);
 });

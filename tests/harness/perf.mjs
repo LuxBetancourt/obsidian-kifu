@@ -60,7 +60,7 @@ await page.context().close();
 // draws them all at once; an editor draws only those on screen.)
 {
 	const n = 320;
-	const problems = Array.from({ length: n }, (_, i) => `## Problem ${i + 1}\n\nSome words about it.\n\n\`\`\`kifu\n${KILL}\n\`\`\`\n`).join('\n');
+	const problems = Array.from({ length: n }, (_, i) => `## Problem ${i + 1}\n\nSome words about it.\n\n\`\`\`kifu\nproblem: yes\n${KILL}\n\`\`\`\n`).join('\n');
 	const { page } = await open(browser, { files: { 'P.md': problems }, panes: [], height: 20000 });
 	const r = await page.evaluate(async () => {
 		const h = window.harness;

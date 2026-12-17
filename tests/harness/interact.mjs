@@ -11,7 +11,7 @@ const KILL = `(;GM[1]FF[4]SZ[19]AB[oa][ob][oc][pc][qc][rc][sc]AW[pa][pb][qb][rb]
 (;B[qa];W[ra]C[White captures and has two eyes.])
 (;B[sa];W[ra]C[White captures and has two eyes.]))`;
 
-const problemNote = ['# Problems', '', 'Intro text.', '', '```kifu', KILL, '```', '', 'Text after the board.', ''].join('\n');
+const problemNote = ['# Problems', '', 'Intro text.', '', '```kifu', 'problem: yes', KILL, '```', '', 'Text after the board.', ''].join('\n');
 
 const browser = await chromium.launch();
 const { scenario, report } = runner(browser);
@@ -277,7 +277,7 @@ await scenario('a board unlocked with no moves played on it is not asked about',
 });
 
 await scenario('a locked game record has a play button that plays it through a move at a time; a problem has none', {
-	files: { 'N.md': '# Game\n\n```kifu\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])\n```\n\n```kifu\n' + KILL + '\n```\n' }, panes: [{ path: 'N.md', mode: 'preview' }], autosave: 100, height: 1400,
+	files: { 'N.md': '# Game\n\n```kifu\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])\n```\n\n```kifu\nproblem: yes\n' + KILL + '\n```\n' }, panes: [{ path: 'N.md', mode: 'preview' }], autosave: 100, height: 1400,
 }, async (page) => {
 	const play = (i) => page.locator('.kifu').nth(i).locator('.kifu-ctl .kifu-btn[aria-label="Play through the game"], .kifu-ctl .kifu-btn[aria-label="Pause"]');
 	// (also in the reading view: it is a way of looking at the board. The buttons are made
@@ -305,7 +305,7 @@ await scenario('a locked game record has a play button that plays it through a m
 	await sleep(1150);
 	assert.deepEqual(await stones(page, 0), { black: 2, white: 1 });
 	assert.equal(await play(0).getAttribute('aria-label'), 'Play through the game');
-	assert.equal(await text(page, 'N.md'), '# Game\n\n```kifu\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])\n```\n\n```kifu\n' + KILL + '\n```\n');
+	assert.equal(await text(page, 'N.md'), '# Game\n\n```kifu\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])\n```\n\n```kifu\nproblem: yes\n' + KILL + '\n```\n');
 });
 
 /* A record whose resting point sits partway along the main line (here move: 2) still
@@ -567,7 +567,7 @@ await scenario('editing tools, crop and toolbar looks', { files: { 'E.md': probl
 	await page.mouse.move(b.x, b.y);
 	await page.mouse.up();
 	await sleep(600);
-	assert.match(await text(page, 'E.md'), /```kifu\nview: L12-T19\n\(;GM\[1\]/);
+	assert.match(await text(page, 'E.md'), /```kifu\nproblem: yes\nview: L12-T19\n\(;GM\[1\]/);
 	assert.equal(await page.locator('.kifu.is-editing').count(), 1, 'still editing after the block was rewritten');
 	// eraser: remove a stone that was set up at the root
 	await tool(page, 'Eraser').click();
@@ -993,13 +993,10 @@ await scenario('on a touch tablet that claims it can hover, the board controls s
 	media: { '(hover: none)': false, '(pointer: coarse)': true },
 }, async (page) => {
 	await sleep(200);
-	await clickPoint(page, 0, 'gg'); // play a move on the locked board, so stepping back is possible
-	await page.mouse.move(4, 4); // off the board, so it is not a mouse hover that reveals the strip
-	await sleep(300);
 	const ctl = page.locator('.kifu-ctl');
 	assert.equal(await ctl.count(), 1); // the strip was built though nothing hovered
 	assert.equal(await ctl.evaluate((e) => getComputedStyle(e).opacity), '0.5'); // and it is shown
-	const back = page.locator('.kifu-ctl .kifu-btn[aria-label^="Take back"]');
+	const back = page.locator('.kifu-ctl .kifu-btn[aria-label^="Previous move"]');
 	assert.equal(await back.evaluate((e) => !e.hidden), true); // the step-back control is there
 });
 
@@ -1146,7 +1143,7 @@ await scenario('boards that live in SGF files', {
 	files: {
 		'games/kill.sgf': KILL,
 		'games/pack.sgf': '(;GM[1]SZ[9]AB[cc]AW[dd])\n\n(;GM[1]SZ[9]AB[ee][ff]AW[gg];B[aa])\r\n(;GM[1]SZ[13])',
-		'F.md': '# Files\n\n```kifu\nsgf: [[kill.sgf]]\n```\n\nmid\n\n```kifu\nsgf: games/kill.sgf\nview: full\nscale: 50%\n```\n\n```kifu\nsgf: [[pack.sgf]]\ngame: 2\n```\n\n```kifu\nsgf: nowhere.sgf\n```\n\n```kifu\nsgf: [[pack.sgf]]\ngame: 7\n```\n',
+		'F.md': '# Files\n\n```kifu\nsgf: [[kill.sgf]]\nproblem: yes\n```\n\nmid\n\n```kifu\nsgf: games/kill.sgf\nproblem: yes\nview: full\nscale: 50%\n```\n\n```kifu\nsgf: [[pack.sgf]]\ngame: 2\nmove: 0\n```\n\n```kifu\nsgf: nowhere.sgf\n```\n\n```kifu\nsgf: [[pack.sgf]]\ngame: 7\n```\n',
 	},
 	panes: [{ path: 'F.md', mode: 'source' }],
 	autosave: 100,
@@ -1252,7 +1249,8 @@ await scenario('figures: numbers option, move option, scale and captions', {
 		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[ed];W[bb])', '```', '',
 		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[ed];W[bb];B[ea];W[ae];B[cb];W[be];B[eb];W[bb])', '```', '',
 		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc]AW[ca][bb][db][cc];B[cb];W[ee];B[bb])', '```', '',
-		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc][ea]AW[ca][bb][db][cc][eb];B[cb];W[ee];B[ed];W[bb])', '```', '',
+		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc][db]AW[ca][bb][da][eb][dc][cc];B[cb];W[ee];B[ed];W[bb])', '```', '',
+		'```kifu', 'numbers: on', '(;SZ[5]AB[ba][ab][bc][db][ae]AW[ca][bb][da][eb][dc][cc][be];B[cb];W[ee];B[ed];W[bb])', '```', '',
 	].join('\n') },
 	panes: [{ path: 'G.md', mode: 'source' }],
 }, async (page) => {
@@ -1273,13 +1271,15 @@ await scenario('figures: numbers option, move option, scale and captions', {
 	assert.equal(await labels(page, 1), '1,2');
 	// the ko figure keeps the captured stone and explains the retake: on a stone that has no
 	// number, by what the move did (a coordinate would name a point the board may not show)
-	assert.equal(await cap(page, 2), '4captures');
-	// the ko fought on: White takes back twice, Black once (on his own 1)
-	assert.equal(await cap(page, 3), '4captures7at 110captures');
+	assert.equal(await cap(page, 2), '4takes ko');
+	// the ko fought on: White takes it twice, Black once (on his own 1)
+	assert.equal(await cap(page, 3), '4takes ko7takes ko10takes ko');
 	// Black fills the ko he took
 	assert.equal(await cap(page, 4), '3connects');
+	// two stones taken: no ko
+	assert.equal(await cap(page, 5), '4captures');
 	// where White could take another stone instead, "captures" would not say which: the point is named
-	assert.equal(await cap(page, 5), '4at B4');
+	assert.equal(await cap(page, 6), '4at B4');
 	assert.deepEqual(await stones(page, 2), { black: 5, white: 5 });
 	await page.screenshot({ path: `${out}/figures.png` });
 });
@@ -1453,7 +1453,7 @@ await scenario('settings page and commands', { files: { 'S.md': '# S\n\n```kifu\
 	});
 	assert.ok(tab);
 	await sleep(50);
-	assert.equal(await page.locator('.setting-item').count(), 27); // the language, the preview, 20 settings and the Keys page under 4 headings
+	assert.equal(await page.locator('.setting-item').count(), 26); // the language, the preview, 19 settings and the Keys page under 4 headings
 	// the goproblems.com token: only the name of the secret is kept with the settings, never the token
 	await page.evaluate(() => {
 		window.harness.app.secretStorage.setSecret('gp-token', 's3cret');
@@ -1824,7 +1824,7 @@ await scenario('the move tree in the left sidebar or beside the note, as the set
 });
 
 await scenario('figure switch, try-again button, and edits that are still pending when the board goes away', {
-	files: { 'X.md': '# X\n\n```kifu\n(;SZ[9]AB[cc]AW[gg];B[dd];W[ee];B[ff])\n```\n\nend\n' },
+	files: { 'X.md': '# X\n\n```kifu\nproblem: yes\n(;SZ[9]AB[cc]AW[gg];B[dd];W[ee];B[ff])\n```\n\nend\n' },
 	panes: [{ path: 'X.md', mode: 'source' }],
 	autosave: 100,
 }, async (page) => {
@@ -1845,7 +1845,7 @@ await scenario('figure switch, try-again button, and edits that are still pendin
 	assert.equal(await page.locator('.kifu-tools .kifu-btn.is-active[aria-label^="When locked"]').count(), 1);
 	await lockBtn(page).click();
 	await sleep(300);
-	assert.match(await text(page, 'X.md'), /```kifu\nnumbers: on\n\(;SZ\[9\]/);
+	assert.match(await text(page, 'X.md'), /```kifu\nproblem: yes\nnumbers: on\n\(;SZ\[9\]/);
 	assert.deepEqual(await stones(page), { black: 3, white: 2 });
 	assert.equal(await labels(page), '1,2,3');
 	assert.equal(await capHidden(page), true);
@@ -1916,8 +1916,8 @@ await scenario('a numbered sequence that is not a problem stamps the ✓ its las
 	assert.match(await cap(page), /^Correct/);
 });
 
-await scenario('back and forward under the lock step through the moves played, never the record', {
-	files: { 'B.md': '```kifu\nmove: 1\n(;SZ[9];B[cc];W[ee];B[gg];W[cg])\n```\n' },
+await scenario('a problem: back and forward under the lock step through the moves played, never the record', {
+	files: { 'B.md': '```kifu\nproblem: yes\nmove: 1\n(;SZ[9];B[cc];W[ee];B[gg];W[cg])\n```\n' },
 	panes: [{ path: 'B.md', mode: 'source' }],
 }, async (page) => {
 	const back = page.locator('.kifu-ctl .kifu-btn[aria-label^="Take back"]');
@@ -2013,7 +2013,7 @@ await scenario('a shuffled problem is shown turned and recoloured, solved as sho
 	assert.match(await cap(page), /Black has no eyes\./); // ("White has no eyes.", in the colours shown)
 	assert.equal(await page.locator('.kifu-stamp.is-correct').count(), 1);
 	// the note itself was never touched by playing
-	assert.match(await text(page, 'P.md'), /randomize: on\n\(;GM\[1\]FF\[4\]SZ\[19\]AB\[oa\]/);
+	assert.match(await text(page, 'P.md'), /randomize: on\nproblem: yes\n\(;GM\[1\]FF\[4\]SZ\[19\]AB\[oa\]/);
 });
 
 await scenario('coordinates sit beside the board\'s real edges, wherever they are', {
@@ -2158,25 +2158,25 @@ await scenario('an SGF file opened by itself: a board in a tab of its own, edite
 	assert.deepEqual(await notices(page), []);
 });
 
-await scenario('with "Recognize problems" off, a board drawn straight from an SGF file is recognized all the same (it has no block to say so); a block is not', {
+await scenario('an SGF file shown without a block is no problem, whatever is in it; a block on that file is one when it says so', {
 	files: {
 		'p.sgf': '(;GM[1]SZ[9]AB[cc]AW[dd];B[dc];W[cd])',
-		'E.md': '# E\n\n![[p.sgf]]\n\n```kifu\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n\n```kifu\nproblem: yes\n(;SZ[9]AB[cc]AW[dd];B[dc];W[cd])\n```\n',
+		'E.md': '# E\n\n![[p.sgf]]\n\n```kifu\nsgf: [[p.sgf]]\n```\n\n```kifu\nsgf: [[p.sgf]]\nproblem: yes\n```\n',
 	},
-	panes: [], data: { autoProblem: false },
+	panes: [],
 }, async (page) => {
-	// the file's own tab: a problem rests at its start, its answers out of sight
+	// the file's own tab: where its moves lead
 	await page.evaluate(() => window.harness.app.workspace._openFile('p.sgf'));
 	await sleep(300);
-	assert.deepEqual(await stones(page, 0), { black: 1, white: 1 });
-	// in a note: the file embedded is one too; a block is a game (at its end) unless it says it is a problem
+	assert.deepEqual(await stones(page, 0), { black: 2, white: 2 });
+	// in a note: embedded, the same; a block too, unless it says it is a problem (then it rests at its start)
 	await page.evaluate(() => {
 		const h = window.harness;
 		h.views.push(h.app.workspace._open('E.md', 'preview'));
 	});
 	await sleep(400);
 	assert.equal(await boardCount(page), 4);
-	assert.deepEqual(await stones(page, 1), { black: 1, white: 1 });
+	assert.deepEqual(await stones(page, 1), { black: 2, white: 2 });
 	assert.deepEqual(await stones(page, 2), { black: 2, white: 2 });
 	assert.deepEqual(await stones(page, 3), { black: 1, white: 1 });
 });
@@ -2372,12 +2372,11 @@ await scenario("an embedded link to a page of Sensei's Library is drawn as one o
 		h.views.push(h.app.workspace._open('S.md', 'preview'));
 	}, html);
 	await sleep(500);
-	// the first diagram, and the third: each a board with its caption. (Stones of both colours
-	// set up, then a move: a problem, resting at its start, as a diagram with a 'Black to play' does.)
+	// the first diagram, and the third: each a board at the position set up, with the diagram's caption
 	assert.equal(await page.locator('.kifu-linked-embed .kifu-svg').count(), 2);
-	assert.equal(await cap(page, 0), 'Black to playLadder'); // (the board's own hint, then the diagram's caption)
+	assert.equal(await cap(page, 0), 'Ladder');
 	assert.deepEqual(await stones(page, 0), { black: 3, white: 7 });
-	assert.equal(await cap(page, 1), 'Black to playA long ladder');
+	assert.equal(await cap(page, 1), 'A long ladder');
 	assert.deepEqual(await stones(page, 1), { black: 3, white: 1 });
 	// a diagram the page has not got, and a page that is not there: said in place
 	const errors = await page.locator('.kifu-linked-msg.is-error').allTextContents();
@@ -2434,13 +2433,14 @@ await scenario('an embedded link to an SGF file anywhere is drawn as a board', {
 	const errs = await page.locator('.kifu-linked-msg.is-error').allTextContents();
 	assert.ok(errs.some((t) => /there is no file at https:\/\/files\.example\.com\/go\/missing\.sgf\./.test(t)), errs.join(' | '));
 	assert.ok(errs.some((t) => /page\.sgf is not an SGF file\./.test(t)), errs.join(' | '));
-	// a problem in the file: judged as one, and it plays
+	// it rests where its moves lead (a file says nothing of being a problem), and can be walked back
+	assert.deepEqual(await stones(page, 0), { black: 4, white: 3 });
+	await hover(page, 0);
+	const back = page.locator('.kifu-ctl .kifu-btn[aria-label^="Previous move"]');
+	for (let k = 0; k < 3; k++) await back.click();
+	assert.deepEqual(await stones(page, 0), { black: 2, white: 2 });
+	assert.equal(await back.isDisabled(), true);
 	assert.equal(await cap(page, 0), 'Black to live');
-	await clickPoint(page, 0, 'ab');
-	await sleep(700);
-	await clickPoint(page, 0, 'ac');
-	await sleep(100);
-	assert.match(await cap(page, 0), /^Correct/);
 });
 
 await scenario('embedded links to games on Dragon Go Server, Fox, GoQuest and Stone.gs', {
@@ -2478,7 +2478,7 @@ await scenario('embedded links to games on Dragon Go Server, Fox, GoQuest and St
 
 await scenario('the Kifu boards Bases view: a card per note, its first board playable, its properties', {
 	files: {
-		'P.md': '---\nlevel: 20k\n---\n# Problem\n\n```kifu\n(;GM[1]SZ[9]AB[aa][ba]AW[ca][cb]C[Black to live](;B[ab];W[bb];B[ac]TE[1])(;B[bb];W[ab]))\n```\n\n```kifu\n(;SZ[9];B[ii])\n```\n',
+		'P.md': '---\nlevel: 20k\n---\n# Problem\n\n```kifu\nproblem: yes\n(;GM[1]SZ[9]AB[aa][ba]AW[ca][cb]C[Black to live](;B[ab];W[bb];B[ac]TE[1])(;B[bb];W[ab]))\n```\n\n```kifu\n(;SZ[9];B[ii])\n```\n',
 		'G.md': '# Game\n\n```kifu\n(;GM[1]SZ[9];B[ee];W[cc];B[gg])\n```\n',
 		'N.md': '# Nothing\n\nNo board here.\n',
 		'games/one.sgf': '(;GM[1]SZ[9];B[cc];W[gg])',
@@ -3010,7 +3010,7 @@ await scenario('a note and an SGF file with the same name: the board is the SGF 
 	files: {
 		'Game notes.md': '# Game notes\n\nPlayed online (blitz; 10 min each).\n',
 		'Game notes.sgf': '(;GM[1]SZ[9]AB[cc]AW[gg];B[dd])',
-		'N.md': '```kifu\nsgf: [[Game notes]]\n```\n',
+		'N.md': '```kifu\nsgf: [[Game notes]]\nmove: 0\n```\n',
 	},
 	panes: [{ path: 'N.md', mode: 'source' }], autosave: 100,
 }, async (page) => {
