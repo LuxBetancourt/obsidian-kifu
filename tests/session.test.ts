@@ -1878,3 +1878,111 @@ test('undo and redo keys on a locked board only take back, and make again, what 
 	assert.equal(s.cur, s.home);
 	assert.equal(s.moved, false);
 });
+
+// ---- the next move's number (the Play palette's box)
+
+const numbersOf = (s: Session) => [...s.model().labels].map(([i, v]) => xy2pt(i % s.w, Math.floor(i / s.w)) + '=' + v).sort().join(' ');
+const unlocked = (body: string) => { const s = make(body); s.setEdit(true); return s; };
+
+test('a number given to the next move of a position waits for the move, which takes it; the moves after it count on', () => {
+	const s = unlocked('(;SZ[9]AB[cc][dd]AW[ee])');
+	assert.equal(s.nextNo, 1);
+	s.setNextNo(51);
+	assert.equal(s.nextNo, 51);
+	assert.equal(s.blockBody(), '(;SZ[9]AB[cc][dd]AW[ee])'); // nothing to write yet
+	click(s, 'gg');
+	click(s, 'gc');
+	assert.equal(s.blockBody(), '(;SZ[9]AB[cc][dd]AW[ee];B[gg]MN[51];W[gc])');
+	assert.equal(numbersOf(s), 'gc=52 gg=51');
+	assert.equal(s.position().moveNo, 52);
+	assert.equal(s.nextNo, 53);
+	// taking the first move back brings the number back with it, to be played again
+	s.undo();
+	s.undo();
+	assert.equal(s.blockBody(), '(;SZ[9]AB[cc][dd]AW[ee])');
+	assert.equal(s.nextNo, 51);
+	click(s, 'cg');
+	assert.equal(s.blockBody(), '(;SZ[9]AB[cc][dd]AW[ee];B[cg]MN[51])');
+	assert.equal(s.nextNo, 52);
+	// the move has it, and nothing waits any more: another first move is a variation like any other
+	s.prev();
+	click(s, 'gc');
+	assert.equal(s.blockBody(), '(;SZ[9]AB[cc][dd]AW[ee]\n(;B[cg]MN[51])\n(;B[gc]))');
+});
+
+test('the number that waits is the one of where it was typed: a move played somewhere else counts as ever', () => {
+	const s = unlocked('(;SZ[9];B[cc];W[dd])');
+	assert.equal(s.nextNo, 3);
+	s.setNextNo(10);
+	s.prev();
+	assert.equal(s.nextNo, 2); // (the move that is there)
+	click(s, 'gg'); // (another second move: a variation, its first move 1)
+	assert.equal(s.blockBody(), '(;SZ[9];B[cc]\n(;W[dd])\n(;W[gg]))');
+	assert.equal(s.nextNo, 2);
+	s.undo();
+	s.next();
+	assert.equal(s.nextNo, 10);
+	s.pass();
+	assert.equal(s.blockBody(), '(;SZ[9];B[cc];W[dd];B[]MN[10])');
+	// the count's own number is no number to write, typed after another one or not
+	s.setNextNo(12);
+	assert.equal(s.nextNo, 12);
+	s.setNextNo(11);
+	click(s, 'ee');
+	assert.equal(s.blockBody(), '(;SZ[9];B[cc];W[dd];B[]MN[10];W[ee])');
+});
+
+test('the number of a move that is there is written to it, one step to undo; the count\'s own takes it off', () => {
+	const s = unlocked('(;SZ[9]AB[aa];B[cc];W[dd];B[ee])');
+	s.goto(s.root);
+	assert.equal(s.nextNo, 1);
+	s.setNextNo(5);
+	s.setNextNo(51);
+	assert.equal(s.blockBody(), '(;SZ[9]AB[aa];B[cc]MN[51];W[dd];B[ee])');
+	s.last();
+	assert.equal(numbersOf(s), 'cc=51 dd=52 ee=53');
+	s.undo();
+	assert.equal(s.blockBody(), '(;SZ[9]AB[aa];B[cc]MN[5];W[dd];B[ee])');
+	s.undo();
+	assert.equal(s.blockBody(), '(;SZ[9]AB[aa];B[cc];W[dd];B[ee])');
+	s.redo();
+	s.redo();
+	assert.equal(s.blockBody(), '(;SZ[9]AB[aa];B[cc]MN[51];W[dd];B[ee])');
+	s.goto(s.root);
+	s.setNextNo(1);
+	assert.equal(s.blockBody(), '(;SZ[9]AB[aa];B[cc];W[dd];B[ee])');
+	// further on: this move and those after it, the ones before as they were
+	s.next();
+	s.setNextNo(20);
+	assert.equal(s.blockBody(), '(;SZ[9]AB[aa];B[cc];W[dd]MN[20];B[ee])');
+	s.last();
+	assert.equal(numbersOf(s), 'cc=1 dd=20 ee=21');
+	// a locked board that shows the figure numbers the same way
+	const f = make('numbers: on\n(;SZ[9]AB[aa];B[cc]MN[51];W[dd];B[ee])');
+	assert.equal(numbersOf(f), 'cc=51 dd=52 ee=53');
+});
+
+test('the next number in a variation is the variation\'s, and nothing is asked of a locked board', () => {
+	const s = unlocked('(;SZ[9];B[cc];W[dd];B[ee])');
+	s.goto(s.root.children[0]);
+	// (beside the move that is there, a move starts a variation: 1)
+	click(s, 'gg');
+	assert.equal(numbersOf(s), 'gg=1');
+	assert.equal(s.nextNo, 2);
+	s.setNextNo(7);
+	click(s, 'gc');
+	assert.equal(s.blockBody(), '(;SZ[9];B[cc]\n(;W[dd];B[ee])\n(;W[gg];B[gc]MN[7]))');
+	const l = make('(;SZ[9];B[cc])');
+	l.setNextNo(9);
+	assert.equal(l.nextNo, 2);
+	click(l, 'ee');
+	assert.equal(l.nextNo, 3);
+	assert.equal(l.blockBody(), '(;SZ[9];B[cc])');
+	// where the game goes on with stones set up, not with a move, a move played is a variation: 1
+	const v = unlocked('(;SZ[9];B[cc];AB[ee])');
+	v.prev();
+	assert.equal(v.nextNo, 1);
+	v.setNextNo(2);
+	click(v, 'gg');
+	assert.equal(v.blockBody(), '(;SZ[9];B[cc]\n(;AB[ee])\n(;W[gg]MN[2]))');
+});

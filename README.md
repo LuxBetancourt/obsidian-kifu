@@ -54,7 +54,7 @@ While a board is unlocked the whole board is shown, with the part that will be h
 
 | Tool | What it does |
 | --- | --- |
-| ① Play | Plays moves, alternating colours, and builds the tree: go back and play something else to add a variation. Its palette says who plays next from here, black or white. |
+| ① Play | Plays moves, alternating colours, and builds the tree: go back and play something else to add a variation. Its palette says who plays next from here, black or white, and its little box holds the number of the next move (see *Figures and numbers*). |
 | ⏩ Pass | Records a pass for the side to play, as a move of its own (`B[]` or `W[]`). |
 | ● ○ Stones | Puts a stone down without it being a move (for setting up a position). Click a stone of the same colour to take it off. |
 | △ Shapes | A triangle, square, circle or cross, chosen in the palette. Marks belong to the move you are on, so every move can carry its own. |
@@ -147,6 +147,8 @@ For a stretch of a longer game, give the moves:
 | `numbers: on from 7` | every move, the first one called 7 |
 | `numbers: off` | no numbers on this board, not even while playing |
 | `move: 50` | just the position after move 50, no numbers |
+
+**A record that starts in the middle of a game.** A board can hold the first fifty moves of a game as stones set up, and the record from move 51 on. For the moves to count from 51, unlock the board, bring up the palette of the ① button on the starting position, type `51` into its box and play. The moves are 51, 52, 53… on the board, in a figure, in the move tree and in the panel's header. The box shows the number of the next move from where you are, and takes another one anywhere in a game: that move gets the number and the moves after it count on. A number counts once you leave the box (Enter, a click elsewhere, or the move played); Esc drops what was typed. It is written into the game as that move's own number (`MN[51]`, the way SGF has it), so other programs count the same way. Typing the number the count gives anyway takes it out again. A `numbers: … from 7` line is something else: it changes what one board prints on the stones, and leaves the game alone.
 
 A figure is drawn the way kifu are printed: a stone captured during the figure stays where it was, and a move played on an occupied point is listed underneath ("⑦ at ③"). A move that takes a ko is listed as that, "⑩ takes ko", unless that side had two kos to take. Where the stone drawn on the point has no number, the list says what the move did instead of naming the point: "④ captures" when it takes stones and that side could have taken none anywhere else, "③ connects" when it fills a ko. Any other such move is listed with its point ("④ at B4"). As soon as you step through the moves or play on, you see the real position.
 

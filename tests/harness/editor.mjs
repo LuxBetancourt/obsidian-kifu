@@ -921,6 +921,128 @@ await scenario('the back and forward buttons beside a locked board: a record is 
 	assert.equal(await doc(page), before);
 });
 
+await scenario("the next move's number, in the palette of the moves: typed over, the move played next takes it and the moves after it count on", {
+	files: { 'N.md': '# N\n\nSome text.\n\n```kifu\n(;SZ[9]AB[cc][dd]AW[ee])\n```\n\nend\n' }, live: ['N.md'], autosave: 150,
+}, async (page) => {
+	await setCursor(page, 2, 10);
+	await toggleLock(page);
+	const play = tool(page, 'Play moves');
+	const box = page.locator('.kifu-palette .kifu-next-no');
+	const before = await doc(page);
+	// the box is in the palette, after the two stones; the first move of this position is 1
+	await play.hover();
+	assert.equal(await box.isVisible(), true);
+	assert.equal(await box.getAttribute('aria-label'), 'Number of the next move');
+	assert.equal(await box.inputValue(), '1');
+	await box.click();
+	assert.equal(await active(page), 'INPUT.kifu-label');
+	await page.keyboard.type('51'); // (a click selects what was there)
+	assert.equal(await box.inputValue(), '51');
+	await page.mouse.move(5, 5); // (typed in, the palette stays when the mouse goes)
+	await sleep(500);
+	assert.equal(await box.isVisible(), true);
+	assert.equal(await doc(page), before); // no move yet: nothing to write
+	// the stones set up stand for the first fifty moves: the move played now is 51, the next 52
+	await clickPoint(page, 0, 'gg');
+	assert.equal(await box.isVisible(), false);
+	await clickPoint(page, 0, 'gc');
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg]MN[51];W[gc])');
+	assert.equal(await labels(page), '51,52');
+	await play.hover();
+	assert.equal(await box.inputValue(), '53');
+	// (it follows the moves stepped through while the palette is up)
+	await page.keyboard.press('ArrowLeft');
+	assert.equal(await box.inputValue(), '52');
+	await page.keyboard.press('ArrowRight');
+	assert.equal(await box.inputValue(), '53');
+	// stepped back, it is the number of the move that comes next from there
+	await page.mouse.move(5, 5);
+	await sleep(450);
+	await clickPoint(page, 0, 'aa'); // (a move played and taken back: the board has the keyboard)
+	await page.keyboard.press('Control+z');
+	await sleep(100);
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('ArrowLeft');
+	await play.hover();
+	assert.equal(await box.inputValue(), '51');
+	// typed over there, it is written to that move once the box is left, not on the way
+	await box.click();
+	await page.keyboard.type('71');
+	await sleep(500);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg]MN[51];W[gc])');
+	await page.keyboard.press('Enter');
+	assert.equal(await box.isVisible(), false);
+	assert.deepEqual(await isEditing(page), [true]);
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg]MN[71];W[gc])');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	assert.equal(await labels(page), '71,72');
+	// one step to undo
+	await page.keyboard.press('Control+z');
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg]MN[51];W[gc])');
+	// Esc leaves the number as it was, and so does a box left empty
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('ArrowLeft');
+	await play.hover();
+	await box.click();
+	await page.keyboard.type('9');
+	await page.keyboard.press('Escape');
+	assert.equal(await box.isVisible(), false);
+	await play.hover();
+	assert.equal(await box.inputValue(), '51');
+	await box.click();
+	await page.keyboard.press('Backspace');
+	assert.equal(await box.inputValue(), '');
+	await page.keyboard.press('Enter');
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg]MN[51];W[gc])');
+	// the count's own number takes the move's number off
+	await play.hover();
+	await box.click();
+	await page.keyboard.type('1');
+	await page.keyboard.press('Enter');
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg];W[gc])');
+	// The board is drawn again while the box is typed in (a move just played is written): the
+	// box is up again with the keyboard and what was typed. Nothing counted meanwhile: Esc
+	// drops it all.
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await clickPoint(page, 0, 'cg');
+	await play.hover();
+	await box.click();
+	await page.keyboard.type('8');
+	await page.mouse.move(5, 5);
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg];W[gc];B[cg])');
+	assert.equal(await box.isVisible(), true);
+	assert.equal(await active(page), 'INPUT.kifu-label');
+	assert.equal(await box.inputValue(), '8');
+	await page.keyboard.type('0');
+	assert.equal(await box.inputValue(), '80');
+	await page.keyboard.press('Escape');
+	await clickPoint(page, 0, 'gd');
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg];W[gc];B[cg];W[gd])');
+	// the same again, and a move played: it takes the number
+	await clickPoint(page, 0, 'cd');
+	await play.hover();
+	await box.click();
+	await page.keyboard.type('8');
+	await page.mouse.move(5, 5);
+	await sleep(600);
+	assert.equal(await active(page), 'INPUT.kifu-label');
+	await page.keyboard.type('0');
+	await clickPoint(page, 0, 'ga');
+	await sleep(600);
+	assert.equal(blocks(await doc(page))[0], '(;SZ[9]AB[cc][dd]AW[ee];B[gg];W[gc];B[cg];W[gd];B[cd];W[ga]MN[80])');
+	assert.equal(await labels(page), '1,2,3,4,5,80');
+	assert.deepEqual(await editorLog(page), []);
+});
+
 await scenario("the system's own undo, offered to the note's text, is the board's while the board or the move tree has the keyboard", {
 	files: { 'N.md': 'intro\n\n```kifu\nview: full\n(;SZ[9];B[cc];W[gg])\n```\n\nend' }, live: ['N.md'], autosave: 150,
 }, async (page) => {
@@ -3710,6 +3832,7 @@ for (const [width, name] of [[1280, 'a wide pane'], [500, 'a narrow one'], [1900
 		const pal = page.locator('.kifu-row-tools .kifu-palette');
 		assert.equal(await pal.isVisible(), true);
 		await page.mouse.move(5, 5);
+		await sleep(250); // (a palette comes up with a short rise: both are looked at once they are there)
 		const inRowOpen = await looks(page, 0);
 		const before = await doc(page);
 		await page.locator('.kifu-row-tools .kifu-label').click();
@@ -3725,6 +3848,7 @@ for (const [width, name] of [[1280, 'a wide pane'], [500, 'a narrow one'], [1900
 		// (the palette and what is in it look as they do under the board alone)
 		await page.locator('.kifu').nth(3).locator('.kifu-tools .kifu-btn[aria-label^="Letter or number"]').click();
 		await page.mouse.move(5, 5);
+		await sleep(250);
 		// (but for undo, which only the board that was edited has a step for)
 		const but = (ls) => ls.filter((l) => !l.startsWith('Undo'));
 		assert.deepEqual(but(inRowOpen), but(await looks(page, 1)));

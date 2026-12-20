@@ -103,7 +103,7 @@ export interface SessionView {
 	 */
 	sectionInfo(): { text: string; lineStart: number; lineEnd: number } | null;
 	/** Where the keyboard is, if this board has it: its pane, and whether it is in the label box. */
-	focusState(): { pane: unknown; label: boolean } | null;
+	focusState(): { pane: unknown; label: boolean; typed?: string } | null;
 	/** Is this board in a pane that is only read (the reading view)? Boards there stay locked. */
 	readOnlyPane(): boolean;
 }
@@ -147,6 +147,8 @@ interface Snapshot {
 	hasGame: boolean;
 	/** The label tool's next label, for a step that put labels down (see countingLabels). */
 	nextLabel?: string;
+	/** The number waiting for a move (see setNextNo): where, and which. */
+	waitingNo: { at: number[]; n: number } | null;
 }
 
 /**
@@ -343,7 +345,7 @@ export class Session {
 	 */
 	written: { text: string; at: number }[] = [];
 	/** Set just before we rewrite the block: where the keyboard should go back to. */
-	refocus: { pane: unknown; label: boolean; until: number } | null = null;
+	refocus: { pane: unknown; label: boolean; typed?: string; until: number } | null = null;
 	/** Why this board can not be edited, if it can not: something about its SGF file... */
 	readOnly = '';
 	/** ...or something about the block itself or where it is shown, which no file changes. */
@@ -373,6 +375,8 @@ export class Session {
 	private redoStack: Snapshot[] = [];
 	/** The move whose comment is being typed: one undo step for the whole burst. */
 	private burst: SgfNode | null = null;
+	/** A number typed for the next move of a position that has no move after it yet: it waits for that move. */
+	private waitingNo: { node: SgfNode; n: number } | null = null;
 	private figureWas = 'on';
 	private plainWas: string | null = null;
 	private lastChild = new WeakMap<SgfNode, SgfNode>();
@@ -470,6 +474,7 @@ export class Session {
 		this.undoStack.length = 0;
 		this.redoStack.length = 0;
 		this.burst = null;
+		this.waitingNo = null;
 	}
 
 	/** The game changed on disk: load it again and stay on the same move if we can. */
@@ -1174,6 +1179,7 @@ export class Session {
 			at: pathIndexes(saved),
 			hasGame: this.hasGame,
 			nextLabel: label ? this.nextLabel : undefined,
+			waitingNo: this.waitingNo && this.attached(this.waitingNo.node) ? { at: pathIndexes(this.waitingNo.node), n: this.waitingNo.n } : null,
 		};
 	}
 
@@ -1212,6 +1218,7 @@ export class Session {
 		if (headerChanged) this.dirtyHeader = true;
 		this.hasGame = s.hasGame;
 		if (s.nextLabel !== undefined) this.nextLabel = s.nextLabel;
+		this.waitingNo = s.waitingNo ? { node: followIndexes(this.root, s.waitingNo.at), n: s.waitingNo.n } : null;
 		this.burst = null;
 		this.commit(true);
 	}
@@ -1397,6 +1404,7 @@ export class Session {
 					this.snapshot();
 					next = newNode(cur, { [color === BLACK ? 'B' : 'W']: [pt] });
 					cur.children.push(next);
+					this.takeNo(next);
 					this.cur = next;
 					this.changed(true);
 				} else {
@@ -1832,6 +1840,7 @@ export class Session {
 		this.snapshot();
 		const next = newNode(this.cur, { [color === BLACK ? 'B' : 'W']: [''] });
 		this.cur.children.push(next);
+		this.takeNo(next);
 		this.cur = next;
 		this.changed(true);
 	}
@@ -1863,6 +1872,74 @@ export class Session {
 	/** Who plays next from here. */
 	setPlayer(color: Color): void {
 		if (this.toPlay() !== color) this.togglePlayer();
+	}
+
+	/** Is the node still part of the game (not deleted with a move before it)? */
+	private attached(node: SgfNode): boolean {
+		let n = node;
+		for (; n.parent; n = n.parent) if (!n.parent.children.includes(n)) return false;
+		return n === this.root;
+	}
+
+	/** The number a move shows: its place in the count, or in its variation's (see variationBase). */
+	private shownNo(node: SgfNode): number {
+		let no = 0;
+		for (const n of pathTo(node)) if (getMove(n, this.w, this.h)) no = nextMoveNo(n, no);
+		return no - (this.variationBase(node) ?? 0);
+	}
+
+	/** The move after this one, where the game goes on with one. */
+	private get nextMove(): SgfNode | null {
+		const next = this.cur.children[0];
+		return next && getMove(next, this.w, this.h) ? next : null;
+	}
+
+	/** What a move added here is called when nothing says otherwise. */
+	private usualNo(): number {
+		const no = this.position().moveNo + 1;
+		if (!this.cur.children.length) return no - (this.variationBase() ?? 0);
+		// (beside what is there it starts a variation, or goes on in one: counted as that)
+		return no - (this.variationBase(newNode(this.cur, { B: [''] })) ?? 0);
+	}
+
+	/**
+	 * The number of the next move from here, as the board shows it: of the move after this
+	 * one or, where there is none yet, of the one to be played.
+	 */
+	get nextNo(): number {
+		const next = this.nextMove;
+		if (next) return this.shownNo(next);
+		return this.waitingNo?.node === this.cur ? this.waitingNo.n : this.usualNo();
+	}
+
+	/**
+	 * While editing: the next move from here is number `n`, and the moves after it count on
+	 * from there. For a board whose stones stand for the first fifty moves of a game, say,
+	 * whose record starts at move 51. The number is the move's own in the game (MN[], as SGF
+	 * has it), so the figure, the move tree and other programs count the same way; a number
+	 * that is the one the count gives anyway takes it off again. Where no move comes after
+	 * this one yet, the number waits for the one played here next.
+	 */
+	setNextNo(n: number): void {
+		if (!this.edit || !(n > 0) || n === this.nextNo) return;
+		const next = this.nextMove;
+		if (!next) {
+			this.waitingNo = { node: this.cur, n };
+			this.emit();
+			return;
+		}
+		this.snapshot();
+		delete next.props.MN;
+		if (n !== this.shownNo(next)) next.props.MN = [String(n)];
+		this.changed(true);
+	}
+
+	/** A move just added while editing takes the number that waited for it (see setNextNo). */
+	private takeNo(next: SgfNode): void {
+		const w = this.waitingNo;
+		if (!w || w.node !== next.parent) return;
+		this.waitingNo = null;
+		if (w.n !== this.shownNo(next)) next.props.MN = [String(w.n)];
 	}
 
 	/** The mark set directly on the current move (not inherited, not guessed from a comment). */

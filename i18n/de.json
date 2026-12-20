@@ -313,6 +313,7 @@
 	"Move this variation up": "Diese Variante nach oben verschieben",
 	"Delete this move and what follows (Delete or Backspace)": "Diesen Zug und alles Folgende löschen (Delete oder Backspace)",
 	"Next label": "Nächste Beschriftung",
+	"Number of the next move": "Nummer des nächsten Zugs",
 	"Game info": "Partieinformationen",
 	"Cancel": "Abbrechen",
 	"On": "Ein",

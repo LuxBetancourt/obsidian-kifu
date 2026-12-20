@@ -307,7 +307,8 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	#msg: HTMLElement;
 	#tools: HTMLElement | null = null;
 	#toolBtns = new Map<string, HTMLButtonElement>();
-	#labelInput: HTMLInputElement | null = null;
+	/** The box in the open palette, typed in: the next label, or the next move's number. */
+	#box: HTMLInputElement | null = null;
 	#drag: [number, number] | null = null;
 	/** The current move's stone being dragged to another point: where from, where to, and whether it has left its point. */
 	#stoneDrag: { from: [number, number]; to: [number, number]; color: number; moved: boolean; touch: boolean; under: number } | null = null;
@@ -409,7 +410,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		target.addEventListener('mousedown', (ev) => {
 			this.#setKeyFocus(false);
 			ev.preventDefault();
-			const field = this.#labelInput;
+			const field = this.#box;
 			if (field && ev.target === field) {
 				field.focus({ preventScroll: true });
 				field.select();
@@ -511,11 +512,13 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 	}
 	#lastPane: unknown = null;
 
-	focusState(): { pane: unknown; label: boolean } | null {
+	focusState(): { pane: unknown; label: boolean; typed?: string } | null {
 		const root = this.#root;
 		const active = root.ownerDocument.activeElement;
 		if (!root.isConnected || !active || !(root.contains(active) || this.#tools?.contains(active))) return null;
-		return { pane: this.pane(), label: active === this.#labelInput };
+		// (in a palette's box: with what is typed in it, for the box of the board drawn in its place)
+		const box = active === this.#box ? this.#box : null;
+		return { pane: this.pane(), label: !!box, typed: box?.value };
 	}
 
 	/** Take the keyboard back: locking put the move tree away with it, or Obsidian gave it to the note's text (see the plugin's #panelDone). */
@@ -561,12 +564,15 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 				s.refocus = null;
 				// unless the keyboard has gone somewhere else meanwhile
 				if (doc.activeElement !== doc.body && doc.activeElement !== null) return;
-				// (the label box is in the labels' palette: up again, with the keyboard in it)
-				if (want.label && s.edit && s.tool === 'label' && this.#paletteFor !== 'label') this.#openPalette(s, 'label', false, false);
-				const input = want.label ? this.#labelInput : null;
+				// (the box typed in is in its tool's palette: up again, with the keyboard in it)
+				const boxed = s.tool === 'label' || s.tool === 'play' ? s.tool : null;
+				if (want.label && s.edit && boxed && this.#paletteFor !== boxed) this.#openPalette(s, boxed, false, false);
+				const input = want.label ? this.#box : null;
 				// (the keyboard given back is not the board taken up: under a row, the tools shown stay the ones that were)
 				this.#handingBack = true;
 				if (input) {
+					// (a number half typed counts nothing yet, and is nowhere but in its box)
+					if (want.typed !== undefined) input.value = want.typed;
 					input.focus({ preventScroll: true });
 					input.setSelectionRange(input.value.length, input.value.length);
 				} else {
@@ -631,7 +637,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// board that was written does (see refocus in store.ts).
 		if (s && this.#inRow && !s.refocus) {
 			const f = this.focusState();
-			if (f) s.refocus = { pane: f.pane, label: f.label, until: Date.now() + HANDBACK };
+			if (f) s.refocus = { pane: f.pane, label: f.label, typed: f.typed, until: Date.now() + HANDBACK };
 		}
 		this.#closePalette();
 		this.#detach();
@@ -1247,7 +1253,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// The labels' palette also holds the next label, to be typed over: each click on the
 		// board counts on from it. (A press in it is taken by the board's root, see there.)
 		if (id === 'label') {
-			const input = (this.#labelInput = el(pal, 'input', 'kifu-label'));
+			const input = (this.#box = el(pal, 'input', 'kifu-label'));
 			input.type = 'text';
 			input.maxLength = 4;
 			input.value = s.nextLabel;
@@ -1265,6 +1271,43 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 				if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
 				ev.preventDefault();
 				this.#closePalette();
+			});
+		}
+		// The palette of the moves holds the number of the next move from here, to be typed
+		// over as well: the move takes it, and the moves after it count on (see setNextNo).
+		// It counts once the box is left (Enter, a press elsewhere, a move played), not while
+		// it is typed: on the way from 51 to 60 the moves are not to be 5 and 6. An empty box
+		// changes nothing, nor does Esc.
+		if (id === 'play') {
+			const input = (this.#box = el(pal, 'input', 'kifu-label kifu-next-no'));
+			input.type = 'text';
+			input.inputMode = 'numeric';
+			input.maxLength = 4;
+			input.value = String(s.nextNo);
+			input.setAttribute('aria-label', t('Number of the next move'));
+			let dropped = false;
+			input.addEventListener('focus', () => {
+				this.#paletteHover = false;
+				this.#keepPalette();
+			});
+			input.addEventListener('blur', () => {
+				const v = input.value.trim();
+				const drop = dropped;
+				// Once what took the keyboard away is through, and before anything else is
+				// acted on. A box that went with its board, drawn again, counts nothing: the
+				// typing goes on in the new one.
+				queueMicrotask(() => {
+					if (!input.isConnected) return;
+					if (!drop && /^\d+$/.test(v)) s.setNextNo(parseInt(v));
+					input.value = String(s.nextNo);
+				});
+			});
+			input.addEventListener('keydown', (ev) => {
+				if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+				ev.preventDefault();
+				dropped = ev.key === 'Escape';
+				this.#closePalette();
+				dropped = false;
 			});
 		}
 		this.#paletteFor = id;
@@ -1305,7 +1348,7 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		// (the keyboard was in it, in the label box: it goes back to the board, not to the page)
 		if (pal.contains(pal.ownerDocument.activeElement)) this.#root.focus({ preventScroll: true });
 		pal.hidden = true;
-		this.#labelInput = null;
+		this.#box = null;
 	}
 
 	/** The mouse left the button or its palette: one the mouse showed goes, unless it comes back within a moment. */
@@ -1348,8 +1391,10 @@ export class BoardView extends MarkdownRenderChild implements SessionView {
 		else if (open) this.#markPalette(s);
 		setIcon(btn('play').firstChild as SVGSVGElement, m.toPlay === 1 ? 'playB' : 'playW');
 		// (the next label in the open palette counts on as labels are put down, unless it is being typed in)
-		const input = this.#labelInput;
-		if (input && input.ownerDocument.activeElement !== input && input.value !== s.nextLabel) input.value = s.nextLabel;
+		// (so does the next move's number, as moves are played or stepped through)
+		const input = this.#box;
+		const boxed = this.#paletteFor === 'play' ? String(s.nextNo) : s.nextLabel;
+		if (input && input.ownerDocument.activeElement !== input && input.value !== boxed) input.value = boxed;
 		// (what only an option line can hold: not for an SGF file shown by itself)
 		btn('crop').hidden = btn('figure').hidden = btn('start').hidden = s.fileView;
 		btn('figure').classList.toggle('is-active', s.figure);

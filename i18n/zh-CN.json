@@ -313,6 +313,7 @@
 	"Move this variation up": "将此变化上移",
 	"Delete this move and what follows (Delete or Backspace)": "删除这一手及其后续着手 (Delete 或 Backspace)",
 	"Next label": "下一个标签",
+	"Number of the next move": "下一手的手数",
 	"Game info": "对局信息",
 	"Cancel": "取消",
 	"On": "开启",

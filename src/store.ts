@@ -474,7 +474,7 @@ async function writeBlockNow(app: App, s: Session, hooks: SaveHooks): Promise<Bl
 	// ...and where the keyboard is, so the replacement board can take it back.
 	for (const v of s.views) {
 		const f = v.focusState();
-		if (f) s.refocus = { pane: f.pane, label: f.label, until: Date.now() + HANDBACK };
+		if (f) s.refocus = { pane: f.pane, label: f.label, typed: f.typed, until: Date.now() + HANDBACK };
 	}
 
 	// how it went, and what was written: the note before and after, the block's number, what it read

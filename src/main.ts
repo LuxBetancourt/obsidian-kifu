@@ -1411,7 +1411,7 @@ export default class KifuPlugin extends Plugin implements Host {
 			if (s.notePath !== path || s.gone || s.refocus || !alike(s.body, text)) continue;
 			for (const v of s.views) {
 				const f = v.focusState();
-				if (f) s.refocus = { pane: f.pane, label: f.label, until: Date.now() + HANDBACK };
+				if (f) s.refocus = { pane: f.pane, label: f.label, typed: f.typed, until: Date.now() + HANDBACK };
 			}
 		}
 	}

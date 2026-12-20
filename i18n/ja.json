@@ -313,6 +313,7 @@
 	"Move this variation up": "この変化を上に移動",
 	"Delete this move and what follows (Delete or Backspace)": "この手以降を削除 (Delete または Backspace)",
 	"Next label": "次のラベル",
+	"Number of the next move": "次の手の番号",
 	"Game info": "対局情報",
 	"Cancel": "キャンセル",
 	"On": "オン",
